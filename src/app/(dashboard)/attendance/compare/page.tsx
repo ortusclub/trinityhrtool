@@ -44,6 +44,45 @@ function signed(n: number | null): string {
   return `${n > 0 ? "+" : ""}${n}m`;
 }
 
+function prettyDate(date: string): string {
+  return new Date(date + "T00:00:00Z").toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
+/** Colour for a difference in minutes: green when close, amber when a bit off, red when far. */
+function diffClass(n: number | null, tolerance: number): string {
+  if (n === null) return "text-gray-400";
+  const a = Math.abs(n);
+  if (a <= tolerance / 2) return "bg-green-100 text-green-700";
+  if (a <= tolerance) return "bg-yellow-100 text-yellow-700";
+  return "bg-red-100 text-red-700";
+}
+
+function Diff({ n, tolerance }: { n: number | null; tolerance: number }) {
+  return (
+    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${diffClass(n, tolerance)}`}>
+      {signed(n)}
+    </span>
+  );
+}
+
+function TimeChip({ children, tone }: { children: React.ReactNode; tone: "dt" | "tracker" }) {
+  return (
+    <span
+      className={`inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium ${
+        tone === "dt" ? "bg-sky-50 text-sky-700" : "bg-indigo-50 text-indigo-700"
+      }`}
+    >
+      {children}
+    </span>
+  );
+}
+
 export default async function TrackerComparePage({
   searchParams,
 }: {
@@ -106,10 +145,10 @@ export default async function TrackerComparePage({
 
   const count = (s: string) => rows.filter((r) => r.state === s).length;
   const badge: Record<string, string> = {
-    ok: "bg-green-50 text-green-700",
-    different: "bg-amber-50 text-amber-800",
-    no_tracker: "bg-gray-100 text-gray-600",
-    no_desktime: "bg-gray-100 text-gray-600",
+    ok: "bg-green-100 text-green-700",
+    different: "bg-amber-100 text-amber-700",
+    no_tracker: "bg-gray-100 text-gray-500",
+    no_desktime: "bg-blue-100 text-blue-700",
   };
   const label: Record<string, string> = {
     ok: "Close",
@@ -157,26 +196,40 @@ export default async function TrackerComparePage({
         {canSync && <SyncTrackerButton date={date} />}
       </div>
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        {(
-          [
-            ["Close", count("ok")],
-            ["Different", count("different")],
-            ["No tracker data", count("no_tracker")],
-            ["No DeskTime data", count("no_desktime")],
-          ] as const
-        ).map(([name, n]) => (
-          <div key={name} className="rounded-xl border border-gray-200 bg-white p-4">
-            <p className="text-sm text-gray-500">{name}</p>
-            <p className="mt-1 text-2xl font-semibold text-gray-900">{n}</p>
-          </div>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="font-display text-[22px] text-gray-900">{prettyDate(date)}</h2>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {(
+            [
+              ["Close", count("ok"), "bg-green-100 text-green-700"],
+              ["Different", count("different"), "bg-amber-100 text-amber-700"],
+              ["No tracker data", count("no_tracker"), "bg-gray-100 text-gray-500"],
+              ["No DeskTime data", count("no_desktime"), "bg-blue-100 text-blue-700"],
+            ] as const
+          ).map(([name, n, classes]) => (
+            <span key={name} className={`rounded-full px-3 py-1 font-medium ${classes}`}>
+              {n} {name}
+            </span>
+          ))}
+        </div>
       </div>
 
-      <p className="text-xs text-gray-500">
-        Flagged as different when arrival or left is more than {TIME_TOLERANCE_MIN} minutes apart, or productive time
-        is more than {PRODUCTIVE_TOLERANCE_MIN} minutes apart. Times are each person&apos;s local time.
-      </p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 px-4 py-3 text-sm">
+        <span className="font-medium text-indigo-700">Tracker check</span>
+        <span className="text-gray-700">
+          <span className="font-semibold text-gray-900">{rows.length}</span> people compared
+        </span>
+        <span className="text-gray-700">
+          <span className="font-semibold text-green-700">{count("ok")}</span> close
+        </span>
+        <span className="text-gray-700">
+          <span className="font-semibold text-amber-700">{count("different")}</span> different
+        </span>
+        <span className="text-xs text-gray-500">
+          Different means arrival or left is more than {TIME_TOLERANCE_MIN} minutes apart, or productive time is more
+          than {PRODUCTIVE_TOLERANCE_MIN} minutes apart. Times are each person&apos;s local time.
+        </span>
+      </div>
 
       <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white">
         <table className="min-w-full text-sm">
@@ -184,13 +237,13 @@ export default async function TrackerComparePage({
             <tr>
               <th className="px-4 py-3">Person</th>
               <th className="px-4 py-3">Result</th>
-              <th className="px-4 py-3">Arrived DT / Tracker</th>
+              <th className="px-4 py-3">Arrived <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
               <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Left DT / Tracker</th>
+              <th className="px-4 py-3">Left <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
               <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Productive DT / Tracker</th>
+              <th className="px-4 py-3">Productive <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
               <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Active DT / Tracker</th>
+              <th className="px-4 py-3">Active <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
               <th className="px-4 py-3">At work (tracker)</th>
             </tr>
           </thead>
@@ -212,21 +265,21 @@ export default async function TrackerComparePage({
                   <span className={`rounded-full px-2 py-1 text-xs font-medium ${badge[r.state]}`}>{label[r.state]}</span>
                 </td>
                 <td className="px-4 py-3 text-gray-700">
-                  {clock(r.dt?.arrived)} / {clock(r.tr?.arrived_local)}
+                  <TimeChip tone="dt">{clock(r.dt?.arrived)}</TimeChip> <TimeChip tone="tracker">{clock(r.tr?.arrived_local)}</TimeChip>
                 </td>
-                <td className="px-4 py-3 text-gray-700">{signed(r.inDiff)}</td>
+                <td className="px-4 py-3"><Diff n={r.inDiff} tolerance={TIME_TOLERANCE_MIN} /></td>
                 <td className="px-4 py-3 text-gray-700">
-                  {clock(r.dt?.left)} / {clock(r.tr?.left_local)}
+                  <TimeChip tone="dt">{clock(r.dt?.left)}</TimeChip> <TimeChip tone="tracker">{clock(r.tr?.left_local)}</TimeChip>
                 </td>
-                <td className="px-4 py-3 text-gray-700">{signed(r.outDiff)}</td>
+                <td className="px-4 py-3"><Diff n={r.outDiff} tolerance={TIME_TOLERANCE_MIN} /></td>
                 <td className="px-4 py-3 text-gray-700">
-                  {duration(r.dtProductive)} / {duration(r.tr?.productive_secs)}
+                  <TimeChip tone="dt">{duration(r.dtProductive)}</TimeChip> <TimeChip tone="tracker">{duration(r.tr?.productive_secs)}</TimeChip>
                 </td>
-                <td className="px-4 py-3 text-gray-700">{signed(r.prodDiff)}</td>
+                <td className="px-4 py-3"><Diff n={r.prodDiff} tolerance={PRODUCTIVE_TOLERANCE_MIN} /></td>
                 <td className="px-4 py-3 text-gray-700">
-                  {duration(r.dtActive)} / {duration(r.tr?.active_secs)}
+                  <TimeChip tone="dt">{duration(r.dtActive)}</TimeChip> <TimeChip tone="tracker">{duration(r.tr?.active_secs)}</TimeChip>
                 </td>
-                <td className="px-4 py-3 text-gray-700">{duration(r.tr?.at_work_secs)}</td>
+                <td className="px-4 py-3 font-medium text-gray-900">{duration(r.tr?.at_work_secs)}</td>
               </tr>
             ))}
           </tbody>

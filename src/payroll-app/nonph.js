@@ -20,12 +20,28 @@
   var state = P.state, E = P.E, Store = P.Store, $ = P.$, $$ = P.$$, esc = P.esc, plain = P.plain;
   var MONTHS = P.MONTHS;
 
+  /* XK overtime (Kosovo, Japheth 3 Dec 2026, from the overtime policy): each overtime hour is paid at
+     the hourly rate × (100% + its premium) — extended hours 30%, holidays 50%, qualifying weekend
+     work 50%, extra shifts 20% — and the night part (22:00–06:00) adds 30% of the hourly rate on top.
+     Hourly rate = monthly rate ÷ (the month's working days × hours a day). Hours come from the
+     person's overtime requests in TrinityHR (approved or pending, never rejected), as on the PH side:
+     a holiday of their country → holiday, their day off / a weekend → weekend, any other day →
+     extended hours. Extra shifts are typed in. Hours typed on the run replace the TrinityHR ones.
+     No-Tax staff get no overtime ("not applicable"). */
+  var OT_KINDS = [
+    { key: 'otExtended', label: 'Extended hours', short: 'Ext.', pct: 'otExtendedPct', paid: true },
+    { key: 'otHoliday', label: 'Holiday', short: 'Hol.', pct: 'otHolidayPct', paid: true },
+    { key: 'otWeekend', label: 'Weekend', short: 'Wknd', pct: 'otWeekendPct', paid: true },
+    { key: 'otExtraShift', label: 'Extra shift', short: 'Shift', pct: 'otExtraShiftPct', paid: true },
+    { key: 'otNight', label: 'Night (22:00–06:00)', short: 'Night', pct: 'otNightPct', paid: false }   // premium only
+  ];
   var COUNTRY = { XK: 'Kosovo', IT: 'Italy', AE: 'UAE', US: 'United States', KR: 'South Korea', PH: 'Philippines' };
   var HOLIDAY_COUNTRIES = ['XK', 'IT', 'AE', 'US', 'KR', 'PH'];
   var DEFAULTS = {
     pensionEE: 5, pensionER: 5, band1: 250, band2: 450, rate2: 8, rate3: 10, secondaryRate: 10,
     payoutDay: 25, companyKosovo: 'Ortus Strategy Kosovo Branch', companyOther: 'Ortus Strategy Pte Ltd', address: '',
-    paid: {}, holidays: {}
+    paid: {}, holidays: {},
+    otExtendedPct: 30, otHolidayPct: 50, otWeekendPct: 50, otExtraShiftPct: 20, otNightPct: 30, otHoursPerDay: 8
   };
 
   function cfg() {
@@ -149,6 +165,74 @@
     return r2((b2 - b1) * num(c.rate2) / 100 + (base - b2) * num(c.rate3) / 100);
   }
 
+  /** The month's XK overtime pay from the hours on the entry. */
+  function overtimeOf(en, rate, workDays) {
+    var c = cfg(), hours = workDays * (num(c.otHoursPerDay) || 8);
+    var hourly = hours ? rate / hours : 0, pay = 0, lines = [];
+    OT_KINDS.forEach(function (k) {
+      var h = num(en[k.key]);
+      if (!h) return;
+      var factor = (k.paid ? 100 : 0) + num(c[k.pct]);
+      var a = r2(h * hourly * factor / 100);
+      pay += a;
+      lines.push({ kind: k, hours: h, factor: factor, amount: a });
+    });
+    return { pay: r2(pay), hourly: r2(hourly), lines: lines };
+  }
+  function otDescription(x) {
+    return x.otLines.map(function (l) { return l.kind.label + ' ' + plain(l.hours) + 'h × ' + l.factor + '%'; }).join('; ');
+  }
+
+  /* XK overtime hours from TrinityHR's overtime requests, read once per month a session (unpaid months only). */
+  var otSync = { done: {} };
+  function syncOvertime(y, m) {
+    var id = monthId(y, m);
+    if (otSync.done[id] || isPaid(y, m) || importedMonth(y, m) || imp.loaded[y] !== true) return;
+    // the month's holidays first, so holiday overtime is not read as extended hours (the saved copy if Manage Holidays fails)
+    if (holSync.done[y] !== true && !(holSync.error && holidays(y).length)) return;
+    var xk = people().filter(function (e) { return ruleOf(e) === 'xk' && onStaffMonth(e, y, m); });
+    if (!xk.length) { otSync.done[id] = true; return; }
+    otSync.done[id] = 'loading';
+    var r = monthRange(y, m);
+    P.psApi('ot-nd?from=' + r.start + '&to=' + r.end).then(function (data) {
+      otSync.done[id] = true;
+      var byEmail = {};
+      (data.people || []).forEach(function (p) { byEmail[p.email] = p; });
+      var changed = false;
+      xk.forEach(function (e) {
+        var k = id + '|' + e.id, d = state.dtr[k] || {};
+        var typed = OT_KINDS.some(function (t) { return t.key !== 'otExtraShift' && num(d[t.key]); }) && d.otFrom !== 'trinity';
+        if (typed) return;   // hours an admin typed stay
+        var next = splitOvertime(byEmail[String(e.email || '').trim().toLowerCase()], y, countryOf(e));
+        var same = ['otExtended', 'otHoliday', 'otWeekend', 'otNight'].every(function (f) { return (d[f] || null) === next[f]; }) &&
+          JSON.stringify(d.otDetail || null) === JSON.stringify(next.has ? next.detail : null);
+        if (same) return;
+        ['otExtended', 'otHoliday', 'otWeekend', 'otNight'].forEach(function (f) { if (next[f]) d[f] = next[f]; else delete d[f]; });
+        if (next.has) { d.otFrom = 'trinity'; d.otDetail = next.detail; } else { delete d.otFrom; delete d.otDetail; }
+        if (Object.keys(d).length) state.dtr[k] = d; else delete state.dtr[k];
+        changed = true;
+      });
+      if (changed) saveDtr();
+      render();
+    }).catch(function () { delete otSync.done[id]; });
+  }
+  /** One person's overtime requests by kind: their country's holiday, their day off or a weekend, else extended hours. */
+  function splitOvertime(p, y, country) {
+    var hol = holidaySet(y, country), out = { otExtended: 0, otHoliday: 0, otWeekend: 0, otNight: 0, detail: [], has: false };
+    (p ? p.ot : []).slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).forEach(function (o) {
+      var day = E.parseYmd(o.date), dow = day.getDay();
+      var off = o.restDay === true || ((o.restDay === null || o.restDay === undefined) && (dow === 0 || dow === 6));
+      var kind = hol[o.date] ? 'otHoliday' : off ? 'otWeekend' : 'otExtended';
+      out[kind] += o.hours;
+      if (o.ndHours) out.otNight += o.ndHours;
+      out.detail.push(E.fmtShort(day) + ': ' + E.r2(o.hours) + 'h ' + (hol[o.date] ? 'holiday (' + hol[o.date] + ')' : off ? 'day off / weekend' : 'extended hours') +
+        (o.ndHours ? ', ' + E.r2(o.ndHours) + 'h at night' : '') + (o.pending ? ' (pending approval)' : ''));
+    });
+    ['otExtended', 'otHoliday', 'otWeekend', 'otNight'].forEach(function (f) { out[f] = out[f] ? E.r2(out[f]) : null; });
+    out.has = out.detail.length > 0;
+    return out;
+  }
+
   function compute(emp, y, m) {
     var c = cfg(), n = np(emp), en = entry(emp.id, y, m);
     var rate = num(n.rate), country = countryOf(emp), rule = ruleOf(emp), cur = currencyOf(emp);
@@ -158,9 +242,11 @@
     var full = staff === wd.length;
     var basic = en.gross !== undefined ? num(en.gross) : P.isPhPayroll(emp) ? 0 : full ? rate : wd.length ? r2(rate * staff / wd.length) : 0;
     var comm = num(en.commission), bonus = num(en.bonus), leave = num(en.leavePay), reimb = num(en.reimb), ded = num(en.deduction);
-    var tg = r2(basic + comm + bonus + leave - ded);
+    var ot = rule === 'xk' ? overtimeOf(en, rate, wd.length) : { pay: 0, hourly: 0, lines: [] };
+    var tg = r2(basic + comm + bonus + leave + ot.pay - ded);
     var x = { emp: emp, rate: rate, country: country, rule: rule, currency: cur, workDays: wd.length, staffDays: staff,
       prorated: !full && en.gross === undefined, basic: basic, commission: comm, bonus: bonus, leavePay: leave,
+      overtime: ot.pay, otHourly: ot.hourly, otLines: ot.lines,
       reimb: reimb, deduction: ded, totalGross: tg, ee: 0, er: 0, taxable: tg, tax: 0, entry: en };
     if (rule === 'xk') {
       var foreign = n.taxStatus === 'Foreign';
@@ -200,7 +286,7 @@
   }
   function fromSlip(emp, slip, kind, batch) {
     var x = { emp: emp, rate: num(np(emp).rate), country: countryOf(emp), rule: kind, currency: slip.currency || 'EUR',
-      workDays: 0, staffDays: 0, prorated: false, basic: 0, commission: 0, bonus: 0, leavePay: 0, reimb: 0, deduction: 0,
+      workDays: 0, staffDays: 0, prorated: false, basic: 0, commission: 0, bonus: 0, leavePay: 0, overtime: 0, otLines: [], reimb: 0, deduction: 0,
       ee: 0, er: 0, tax: 0, entry: {}, imported: batch };
     var bonusDesc = [], commDesc = [], dedDesc = [];
     (slip.earnings || []).forEach(function (l) {
@@ -208,6 +294,7 @@
       if (l.kind === 'sub') { commDesc.push(lab); return; }
       if (/^(gross )?salary\b/i.test(lab)) x.basic = r2(x.basic + a);
       else if (/^commission/i.test(lab)) x.commission = r2(x.commission + a);
+      else if (/^overtime/i.test(lab)) x.overtime = r2(x.overtime + a);
       else if (/reimburse/i.test(lab)) x.reimb = r2(x.reimb + a);
       else { x.bonus = r2(x.bonus + a); bonusDesc.push(lab.replace(/^Bonus\s*–\s*/, '')); }
     });
@@ -219,7 +306,7 @@
     });
     if (kind === 'xk') x.er = x.ee;
     x.entry = { commissionDetails: commDesc.join('; '), bonusDesc: bonusDesc.join('; '), deductionDesc: dedDesc.join('; ') };
-    x.totalGross = r2(x.basic + x.commission + x.bonus - x.deduction);
+    x.totalGross = r2(x.basic + x.commission + x.bonus + x.overtime - x.deduction);
     x.taxable = r2(x.totalGross - x.ee);
     x.net = num(slip.net_pay);
     x.cost = r2(x.totalGross + x.er + x.reimb);
@@ -359,6 +446,7 @@
     loadCountries();
     syncHolidays(view.year);
     loadImported(view.year);
+    if (view.tab === 'run') syncOvertime(view.year, view.month);
     ({ run: renderRun, finalpay: renderFinal, employees: renderEmployees, holidays: renderHolidays,
        contrib: renderContrib, payslip: renderPayslip, settings: renderSettings, process: function () {} })[view.tab]();
   }
@@ -390,7 +478,7 @@
     var sum = function (list, k) { return r2(list.reduce(function (t, x) { return t + x[k]; }, 0)); };
     $('#npStats').innerHTML =
       stat('Employees', String(rows.length), xk.length + ' XK · ' + (rows.length - xk.length) + ' No-Tax') +
-      stat('Gross pay', byCurrency(rows, 'totalGross'), 'salary, commission, bonus, leave − deductions', 'accent') +
+      stat('Gross pay', byCurrency(rows, 'totalGross'), 'salary, commission, bonus, overtime, leave − deductions', 'accent') +
       stat('Pension (Trust)', money(sum(xk, 'ee') + sum(xk, 'er'), 'EUR'), money(sum(xk, 'ee'), 'EUR') + ' employee · ' + money(sum(xk, 'er'), 'EUR') + ' employer') +
       stat('Withholding tax', money(sum(xk, 'tax'), 'EUR'), 'Kosovo, XK staff') +
       stat('Net pay', byCurrency(rows, 'net'), 'total payout on ' + P.psDay(payout), 'green') +
@@ -463,7 +551,9 @@
     $('#npRunTable').innerHTML =
       '<thead><tr><th class="sticky-col">Employee</th><th>Country</th><th>Rule</th><th>Cur.</th><th class="num">Monthly rate</th>' +
       '<th class="num">Days</th><th class="num">Gross salary</th><th class="num">Commission</th><th>Commission details</th>' +
-      '<th class="num">Bonus</th><th>Bonus description</th><th class="num">Unused leave</th><th class="num">Reimbursement</th>' +
+      '<th class="num">Bonus</th><th>Bonus description</th>' +
+      OT_KINDS.map(function (k) { return '<th class="num" title="XK overtime hours — ' + esc(k.label) + ', ' + (k.paid ? '100% + ' : 'premium ') + num(cfg()[k.pct]) + '%">OT ' + esc(k.short) + ' h</th>'; }).join('') +
+      '<th class="num">Overtime</th><th class="num">Unused leave</th><th class="num">Reimbursement</th>' +
       '<th class="num">Deduction</th><th>Deduction description</th><th class="num">Pension 5%</th><th class="num">Tax</th>' +
       '<th class="num">Net pay</th><th class="num">Employer pension</th><th class="num">Cost</th></tr></thead><tbody>' +
       (rows.length ? rows.map(function (x) {
@@ -476,16 +566,35 @@
           '<td class="num"><input type="text" class="np-in" data-np-entry="' + esc(x.emp.id) + '" data-key="gross" value="' + esc(plain(x.basic)) + '"' +
             ' title="' + (x.prorated ? 'Prorated: ' + x.staffDays + ' of ' + x.workDays + ' working days. ' : '') + 'Type to override; clear to recompute."' + dis + '></td>' +
           inp(x, 'commission') + inp(x, 'commissionDetails', true) + inp(x, 'bonus') + inp(x, 'bonusDesc', true) +
+          otCells(x, dis) +
           cell(x.leavePay) + inp(x, 'reimb') + inp(x, 'deduction') + inp(x, 'deductionDesc', true) +
           cell(x.ee) + cell(x.tax) + '<td class="num"><strong>' + plain(x.net) + '</strong></td>' + cell(x.er) + cell(x.cost) + '</tr>';
-      }).join('') : '<tr><td colspan="20" class="muted" style="padding:18px">Nobody on the Non-PH payroll has a monthly rate for this month yet.</td></tr>') +
+      }).join('') : '<tr><td colspan="26" class="muted" style="padding:18px">Nobody on the Non-PH payroll has a monthly rate for this month yet.</td></tr>') +
       '</tbody>';
+  }
+
+  /** The overtime hour inputs (XK only) and the overtime pay, with how it was worked out on hover. */
+  function otCells(x, dis) {
+    if (x.rule !== 'xk' || x.commissionOnly) {
+      return OT_KINDS.map(function () { return '<td class="num zero">—</td>'; }).join('') +
+        '<td class="num' + (x.overtime ? '' : ' zero') + '">' + plain(x.overtime) + '</td>';
+    }
+    var en = x.entry, from = en.otFrom === 'trinity';
+    var how = x.otLines.length ? 'Hourly ' + plain(x.otHourly) + ' (' + plain(x.rate) + ' ÷ ' + x.workDays + ' days × ' + (num(cfg().otHoursPerDay) || 8) + 'h). ' +
+      x.otLines.map(function (l) { return l.kind.label + ' ' + plain(l.hours) + 'h × ' + l.factor + '% = ' + plain(l.amount); }).join('; ') : '';
+    return OT_KINDS.map(function (k) {
+      var v = x.imported ? '' : en[k.key];
+      var tip = k.key === 'otExtraShift' ? 'Extra shifts are typed in.' : from && en.otDetail ? 'From TrinityHR overtime requests:\n' + en.otDetail.join('\n') + '\nType to override.' : 'Type the hours.';
+      return '<td class="num"><input type="text" class="np-in" style="width:52px" data-np-entry="' + esc(x.emp.id) + '" data-key="' + k.key + '" value="' +
+        esc(v ? plain(num(v)) : '') + '" title="' + esc(tip) + '"' + (dis || (x.imported ? ' disabled' : '')) + '></td>';
+    }).join('') + '<td class="num' + (x.overtime ? '' : ' zero') + '" title="' + esc(how) + '">' + plain(x.overtime) + '</td>';
   }
 
   function exportRun() {
     var X = window.XlsxWriter, S = X.S, y = view.year, m = view.month, run = runFor(y, m);
     var head = ['ID', 'Employee', 'Email', 'Country', 'Rule', 'Tax status', 'Currency', 'Monthly rate', 'Working days', 'Days on staff',
-      'Gross salary', 'Commission', 'Commission details', 'Bonus', 'Bonus description', 'Unused leave', 'Reimbursement', 'Deduction',
+      'Gross salary', 'Commission', 'Commission details', 'Bonus', 'Bonus description', 'OT extended h', 'OT holiday h', 'OT weekend h',
+      'OT extra shift h', 'OT night h', 'Overtime', 'Overtime details', 'Unused leave', 'Reimbursement', 'Deduction',
       'Deduction description', 'Total gross', 'Pension employee', 'Taxable base', 'Withholding tax', 'Net pay', 'Pension employer', 'Cost'];
     var t = function (v) { return { v: v === undefined || v === null ? '' : String(v), t: 's' }; };
     var n = function (v) { return { v: v || 0, t: 'n', s: S.NUM }; };
@@ -495,7 +604,9 @@
       var e = x.emp, en = x.entry;
       rows.push([t(e.id), t(nameOf(e)), t(e.email), t(COUNTRY[x.country] || x.country), t(x.rule === 'xk' ? 'XK' : 'No-Tax'),
         t(x.rule === 'xk' ? np(e).taxStatus || 'Local' : ''), t(x.currency), n(x.rate), n(x.workDays), n(x.staffDays), n(x.basic),
-        n(x.commission), t(en.commissionDetails), n(x.bonus), t(en.bonusDesc), n(x.leavePay), n(x.reimb), n(x.deduction),
+        n(x.commission), t(en.commissionDetails), n(x.bonus), t(en.bonusDesc),
+        n(num(en.otExtended)), n(num(en.otHoliday)), n(num(en.otWeekend)), n(num(en.otExtraShift)), n(num(en.otNight)),
+        n(x.overtime), t(otDescription(x)), n(x.leavePay), n(x.reimb), n(x.deduction),
         t(en.deductionDesc), n(x.totalGross), n(x.ee), n(x.taxable), n(x.tax), n(x.net), n(x.er), n(x.cost)]);
     });
     X.download(X.build([{ name: 'Non-PH ' + MONTHS[m].slice(0, 3) + ' ' + y, rows: rows, cols: head.map(function () { return 14; }), freeze: { x: 2, y: 3 } }]),
@@ -689,7 +800,7 @@
     var payout = payoutOf(y, m), label = MONTHS[m] + ' ' + y;
     var head = kind === 'xk'
       ? ['No', 'Employee', 'Tax status', 'Bank country', 'Bank / receiving account', 'Email', 'Employer', 'Net', 'Gross salary', 'Commission',
-         'Commission details', 'Bonus', 'Bonus description', 'Reimbursement, non-taxable', 'Deduction / adjustment', 'Deduction description',
+         'Commission details', 'Bonus', 'Bonus description', 'Overtime', 'Overtime details', 'Reimbursement, non-taxable', 'Deduction / adjustment', 'Deduction description',
          'Total gross', 'Employee contribution 5%', 'Employer contribution 5%', 'Taxable base', 'Withholding tax', 'Cost to employer',
          'Reference', 'Notes', 'Position', 'Employee Code', 'Personal No.', 'Payroll Period', 'Payout Date']
       : ['No', 'Employee', 'Currency', 'Bank country', 'Bank / receiving account', 'Email', 'Net', 'Gross salary', 'Commission',
@@ -704,6 +815,7 @@
         'Currency': x.currency, 'Bank country': e.bankCountry || '', 'Bank / receiving account': e.bankAccountNo || '', 'Email': e.email || '',
         'Employer': n.employer || 'Primary', 'Net': x.net, 'Gross salary': x.basic, 'Commission': x.commission,
         'Commission details': en.commissionDetails || '', 'Bonus': r2(x.bonus + x.leavePay), 'Bonus description': bonusDesc,
+        'Overtime': x.overtime, 'Overtime details': otDescription(x),
         'Reimbursement, non-taxable': x.reimb, 'Reimbursement': x.reimb, 'Deduction / adjustment': x.deduction,
         'Deduction description': en.deductionDesc || '', 'Total gross': x.totalGross, 'Employee contribution 5%': x.ee,
         'Employer contribution 5%': x.er, 'Taxable base': x.taxable, 'Withholding tax': x.tax, 'Cost to employer': x.cost,
@@ -827,6 +939,16 @@
         saveDtr();
       } else {
         setEntry(el.dataset.npEntry, view.year, view.month, key, v);
+        if (/^ot(Extended|Holiday|Weekend|Night)$/.test(key)) {
+          // Typed overtime hours replace TrinityHR's from now on; clearing them all goes back to TrinityHR.
+          var ok = monthId(view.year, view.month) + '|' + el.dataset.npEntry, od = state.dtr[ok];
+          if (od) {
+            delete od.otFrom; delete od.otDetail;
+            if (!['otExtended', 'otHoliday', 'otWeekend', 'otNight'].some(function (f) { return num(od[f]); })) delete otSync.done[monthId(view.year, view.month)];
+            if (Object.keys(od).length) state.dtr[ok] = od; else delete state.dtr[ok];
+            saveDtr();
+          }
+        }
       }
       render();
     });

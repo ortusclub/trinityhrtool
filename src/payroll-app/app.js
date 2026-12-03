@@ -4181,7 +4181,7 @@
       var line = hi + k + 2, who = col(row, 'employee') || ('row ' + line);
       var email = col(row, 'email');
       var v = {}, bad = [];
-      ['net', 'gross salary', 'commission', 'bonus', 'deduction / adjustment',
+      ['net', 'gross salary', 'commission', 'bonus', 'overtime', 'deduction / adjustment',
         kind === 'xk' ? 'reimbursement, non-taxable' : 'reimbursement',
         'employee contribution 5%', 'employer contribution 5%', 'taxable base', 'withholding tax'].forEach(function (c) {
         v[c] = csvNum(col(row, c));
@@ -4202,6 +4202,10 @@
       if (v.bonus) {
         var bd = col(row, 'bonus description');
         earn.push({ label: 'Bonus' + (bd ? ' – ' + bd : ''), amount: v.bonus });
+      }
+      if (v.overtime) {   // XK overtime from the Non-PH run (an optional column)
+        var od = col(row, 'overtime details');
+        earn.push({ label: 'Overtime' + (od ? ' – ' + od : ''), amount: v.overtime });
       }
       if (reimb) earn.push({ label: kind === 'xk' ? 'Reimbursement (non-taxable)' : 'Reimbursement', amount: reimb });
       var ded = [];

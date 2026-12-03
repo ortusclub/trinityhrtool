@@ -54,31 +54,21 @@ function prettyDate(date: string): string {
   });
 }
 
-/** Colour for a difference in minutes: green when close, amber when a bit off, red when far. */
-function diffClass(n: number | null, tolerance: number): string {
-  if (n === null) return "text-gray-400";
+/** Text colour for a tracker value, based on how far it is from DeskTime. */
+function toneClass(n: number | null, tolerance: number): string {
+  if (n === null) return "text-gray-700";
   const a = Math.abs(n);
-  if (a <= tolerance / 2) return "bg-green-100 text-green-700";
-  if (a <= tolerance) return "bg-yellow-100 text-yellow-700";
-  return "bg-red-100 text-red-700";
+  if (a <= tolerance / 2) return "text-green-600";
+  if (a <= tolerance) return "text-yellow-600";
+  return "text-red-600";
 }
 
-function Diff({ n, tolerance }: { n: number | null; tolerance: number }) {
+/** Tracker value in plain text, coloured by the gap, with the gap in small grey text. */
+function TrackerValue({ value, diff, tolerance }: { value: string; diff: number | null; tolerance: number }) {
   return (
-    <span className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${diffClass(n, tolerance)}`}>
-      {signed(n)}
-    </span>
-  );
-}
-
-function TimeChip({ children, tone }: { children: React.ReactNode; tone: "dt" | "tracker" }) {
-  return (
-    <span
-      className={`inline-flex rounded-md px-1.5 py-0.5 text-xs font-medium ${
-        tone === "dt" ? "bg-sky-50 text-sky-700" : "bg-indigo-50 text-indigo-700"
-      }`}
-    >
-      {children}
+    <span className="whitespace-nowrap">
+      <span className={`font-medium ${toneClass(diff, tolerance)}`}>{value}</span>
+      {diff !== null && <span className="ml-1.5 text-xs text-gray-400">{signed(diff)}</span>}
     </span>
   );
 }
@@ -237,20 +227,21 @@ export default async function TrackerComparePage({
             <tr>
               <th className="px-4 py-3">Person</th>
               <th className="px-4 py-3">Result</th>
-              <th className="px-4 py-3">Arrived <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
-              <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Left <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
-              <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Productive <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
-              <th className="px-4 py-3">Diff</th>
-              <th className="px-4 py-3">Active <span className="text-sky-600">DT</span> / <span className="text-indigo-600">Tracker</span></th>
-              <th className="px-4 py-3">At work (tracker)</th>
+              <th className="px-4 py-3">Clock in DT</th>
+              <th className="px-4 py-3">Clock in Tracker</th>
+              <th className="px-4 py-3">Clock out DT</th>
+              <th className="px-4 py-3">Clock out Tracker</th>
+              <th className="px-4 py-3">Productive DT</th>
+              <th className="px-4 py-3">Productive Tracker</th>
+              <th className="px-4 py-3">Active DT</th>
+              <th className="px-4 py-3">Active Tracker</th>
+              <th className="px-4 py-3">At work</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {rows.length === 0 && (
               <tr>
-                <td colSpan={10} className="px-4 py-6 text-center text-gray-500">
+                <td colSpan={11} className="px-4 py-6 text-center text-gray-500">
                   Nothing to compare for this date yet.
                 </td>
               </tr>
@@ -262,24 +253,29 @@ export default async function TrackerComparePage({
                   <div className="text-xs font-normal text-gray-500">{r.u.email}</div>
                 </td>
                 <td className="px-4 py-3">
-                  <span className={`rounded-full px-2 py-1 text-xs font-medium ${badge[r.state]}`}>{label[r.state]}</span>
+                  <span className={`inline-flex whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium ${badge[r.state]}`}>
+                    {label[r.state]}
+                  </span>
                 </td>
-                <td className="px-4 py-3 text-gray-700">
-                  <TimeChip tone="dt">{clock(r.dt?.arrived)}</TimeChip> <TimeChip tone="tracker">{clock(r.tr?.arrived_local)}</TimeChip>
+                <td className="px-4 py-3 text-gray-700">{clock(r.dt?.arrived)}</td>
+                <td className="px-4 py-3">
+                  <TrackerValue value={clock(r.tr?.arrived_local)} diff={r.inDiff} tolerance={TIME_TOLERANCE_MIN} />
                 </td>
-                <td className="px-4 py-3"><Diff n={r.inDiff} tolerance={TIME_TOLERANCE_MIN} /></td>
-                <td className="px-4 py-3 text-gray-700">
-                  <TimeChip tone="dt">{clock(r.dt?.left)}</TimeChip> <TimeChip tone="tracker">{clock(r.tr?.left_local)}</TimeChip>
+                <td className="px-4 py-3 text-gray-700">{clock(r.dt?.left)}</td>
+                <td className="px-4 py-3">
+                  <TrackerValue value={clock(r.tr?.left_local)} diff={r.outDiff} tolerance={TIME_TOLERANCE_MIN} />
                 </td>
-                <td className="px-4 py-3"><Diff n={r.outDiff} tolerance={TIME_TOLERANCE_MIN} /></td>
-                <td className="px-4 py-3 text-gray-700">
-                  <TimeChip tone="dt">{duration(r.dtProductive)}</TimeChip> <TimeChip tone="tracker">{duration(r.tr?.productive_secs)}</TimeChip>
+                <td className="px-4 py-3 text-gray-700">{duration(r.dtProductive)}</td>
+                <td className="px-4 py-3">
+                  <TrackerValue
+                    value={duration(r.tr?.productive_secs)}
+                    diff={r.prodDiff}
+                    tolerance={PRODUCTIVE_TOLERANCE_MIN}
+                  />
                 </td>
-                <td className="px-4 py-3"><Diff n={r.prodDiff} tolerance={PRODUCTIVE_TOLERANCE_MIN} /></td>
-                <td className="px-4 py-3 text-gray-700">
-                  <TimeChip tone="dt">{duration(r.dtActive)}</TimeChip> <TimeChip tone="tracker">{duration(r.tr?.active_secs)}</TimeChip>
-                </td>
-                <td className="px-4 py-3 font-medium text-gray-900">{duration(r.tr?.at_work_secs)}</td>
+                <td className="px-4 py-3 text-gray-700">{duration(r.dtActive)}</td>
+                <td className="px-4 py-3 text-gray-700">{duration(r.tr?.active_secs)}</td>
+                <td className="px-4 py-3 text-gray-700">{duration(r.tr?.at_work_secs)}</td>
               </tr>
             ))}
           </tbody>

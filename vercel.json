@@ -6,6 +6,10 @@
       "schedule": "*/30 * * * *"
     },
     {
+      "path": "/api/cron/tracker-sync",
+      "schedule": "*/30 * * * *"
+    },
+    {
       "path": "/api/cron/generate-flags",
       "schedule": "0 15 * * *"
     },

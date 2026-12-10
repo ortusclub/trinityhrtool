@@ -14,6 +14,27 @@ import { AlertTriangle } from "lucide-react";
  * year's balance, not this year's — since that's what makes someone look
  * twice. Adjustments and overtime have no balance, so they get a plain check.
  */
+/**
+ * Blocking check for dates that are not a real YYYY-MM-DD at all. The browser
+ * date picker lets you keep typing into the year, so "62026-12-11" (meant
+ * 2026) went straight in and crashed /requests for every approver who had it
+ * in their queue. Four-digit years in odd ranges stay a soft warning below;
+ * this catches only what can never be right.
+ */
+export function invalidDateError(
+  dates: Array<string | null | undefined>
+): string | null {
+  for (const d of dates) {
+    if (!d) continue;
+    const ok =
+      /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(new Date(d + "T00:00:00").getTime());
+    if (!ok) {
+      return `"${d}" isn't a valid date. Check the year: it should be four digits, like ${new Date().getFullYear()}.`;
+    }
+  }
+  return null;
+}
+
 export function oddDateWarning(
   dates: Array<string | null | undefined>,
   kind: "leave" | "generic" = "generic",
@@ -48,6 +69,15 @@ export function OddDateWarning({
   dates: Array<string | null | undefined>;
   kind?: "leave" | "generic";
 }) {
+  const invalid = invalidDateError(dates);
+  if (invalid) {
+    return (
+      <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+        <AlertTriangle size={16} className="mt-0.5 shrink-0 text-red-500" />
+        <p>{invalid}</p>
+      </div>
+    );
+  }
   const message = oddDateWarning(dates, kind);
   if (!message) return null;
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { OddDateWarning } from "@/components/shared/odd-date-warning";
+import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, Save, X } from "lucide-react";
@@ -83,6 +83,8 @@ export function FileLeaveOnBehalf({ employees }: { employees: Employee[] }) {
     if (!employeeId) { setError("Select an employee."); return; }
     if (!leaveType) { setError("Select a leave type."); return; }
     if (!startDate) { setError("Pick a start date."); return; }
+    const badDate = invalidDateError(isHalfDay ? [startDate] : [startDate, endDate]);
+    if (badDate) { setError(badDate); return; }
     if (isHalfDay && (!halfDayStart || !halfDayEnd)) {
       setError("Set the half-day start and end times.");
       return;

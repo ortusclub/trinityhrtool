@@ -219,6 +219,10 @@ export default async function RequestsPage({
       if (!adj.requested_work_location) continue;
 
       const reqDate = new Date(adj.requested_date + "T00:00:00");
+      // A mistyped year ("62026-12-11") is an Invalid Date, and format()
+      // throws on it — taking the whole page down for every approver. Skip
+      // the office-days hint for that row; the request itself still lists.
+      if (Number.isNaN(reqDate.getTime())) continue;
       const weekMon = startOfWeek(reqDate, { weekStartsOn: 1 });
       const weekStartStr = format(weekMon, "yyyy-MM-dd");
       const weekEndStr = format(addDays(weekMon, 4), "yyyy-MM-dd");

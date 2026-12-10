@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { OddDateWarning } from "@/components/shared/odd-date-warning";
+import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Pencil, Save, X } from "lucide-react";
@@ -37,6 +37,8 @@ export function EditLeaveForm(props: Props) {
   const isHalfDay = form.leave_duration === "half_day";
 
   const save = async () => {
+    const badDate = invalidDateError([form.start_date, isHalfDay ? null : form.end_date]);
+    if (badDate) { setError(badDate); return; }
     setBusy(true);
     setError(null);
     const supabase = createClient();

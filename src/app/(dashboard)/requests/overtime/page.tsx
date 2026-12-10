@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { OddDateWarning } from "@/components/shared/odd-date-warning";
+import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -48,6 +48,13 @@ export default function OvertimeRequestPage() {
 
     if (!requestedDate || !startTime || !endTime) {
       setError("Date, start time, and end time are required.");
+      setLoading(false);
+      return;
+    }
+
+    const badDate = invalidDateError([requestedDate]);
+    if (badDate) {
+      setError(badDate);
       setLoading(false);
       return;
     }

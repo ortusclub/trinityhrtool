@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { OddDateWarning } from "@/components/shared/odd-date-warning";
+import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -284,6 +284,15 @@ export default function ScheduleAdjustmentPage() {
     if (isPermanent) return; // weekly editor submits independently
     setLoading(true);
     setError("");
+
+    const badDate = invalidDateError(
+      dateMode === "individual" ? [...dates, ...filteredDates] : [rangeStart, rangeEnd, ...filteredDates]
+    );
+    if (badDate) {
+      setError(badDate);
+      setLoading(false);
+      return;
+    }
 
     if (filteredDates.length === 0) {
       setError(locationFilter !== "all"

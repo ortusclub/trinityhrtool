@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { OddDateWarning } from "@/components/shared/odd-date-warning";
+import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -300,6 +300,13 @@ export default function LeaveRequestPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
+
+    const badDate = invalidDateError([form.start_date, isHalfDay ? null : form.end_date]);
+    if (badDate) {
+      setError(badDate);
+      setLoading(false);
+      return;
+    }
 
     if (!isHalfDay && form.end_date < form.start_date) {
       setError("End date must be on or after start date.");

@@ -6,6 +6,7 @@ import { getUniversalVars } from "@/lib/email/universal-vars";
 import { resolveEffectiveRecipients } from "@/lib/email/recipients";
 import { addMonths, endOfMonth, format, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
+import { excludedFromBirthdayAndAnniversaryLeave } from "@/lib/leave-eligibility";
 
 const MANILA_TZ = "Asia/Manila";
 const MARKER_KEY = "birthday_leave_reminder_last_month";
@@ -19,6 +20,7 @@ type CelebrantUser = {
   last_name: string | null;
   department: string | null;
   job_title: string | null;
+  company: string | null;
   birthday: string | null;
   hire_date: string | null;
 };
@@ -90,7 +92,7 @@ export async function GET(request: Request) {
     const { data: users, error: usersErr } = await supabase
       .from("users")
       .select(
-        "id, email, full_name, preferred_name, first_name, last_name, department, job_title, birthday, hire_date"
+        "id, email, full_name, preferred_name, first_name, last_name, department, job_title, company, birthday, hire_date"
       )
       .eq("is_active", true)
       .not("birthday", "is", null)
@@ -106,7 +108,9 @@ export async function GET(request: Request) {
     const candidates = (users ?? []).filter(
       (u: CelebrantUser) =>
         parseInt(u.birthday!.slice(5, 7), 10) === targetMonth &&
-        !/\bintern\b/i.test(u.job_title ?? "")
+        !/\bintern\b/i.test(u.job_title ?? "") &&
+        // APEX Strategy staff get no Birthday Leave, so no reminder either.
+        !excludedFromBirthdayAndAnniversaryLeave(u.company)
     ) as CelebrantUser[];
 
     // CC list is admin-configurable at /admin/settings/emails and resolved

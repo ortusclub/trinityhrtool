@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { addMonths, endOfMonth, format, lastDayOfMonth, parseISO } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
+import { excludedFromBirthdayAndAnniversaryLeave } from "@/lib/leave-eligibility";
 
 const MANILA_TZ = "Asia/Manila";
 
@@ -41,7 +42,7 @@ export async function GET(request: Request) {
 
   const { data: users, error: usersErr } = await supabase
     .from("users")
-    .select("id, email, full_name, job_title, birthday, hire_date")
+    .select("id, email, full_name, job_title, company, birthday, hire_date")
     .eq("is_active", true)
     .not("birthday", "is", null)
     .not("hire_date", "is", null);
@@ -59,6 +60,8 @@ export async function GET(request: Request) {
   // entitlement either way, so it is the wrong signal for this filter.
   const candidates = (users ?? []).filter((u) => {
     if (/\bintern\b/i.test(u.job_title ?? "")) return false;
+    // APEX Strategy staff get no Birthday Leave.
+    if (excludedFromBirthdayAndAnniversaryLeave(u.company)) return false;
     const m = parseInt(u.birthday!.slice(5, 7), 10);
     return m === todayMonth;
   });

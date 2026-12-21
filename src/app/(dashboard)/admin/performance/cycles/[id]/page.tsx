@@ -108,10 +108,9 @@ export default async function CycleDetailPage({
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <DueCard label="Self review" date={c.self_due} />
         <DueCard label="Manager review" date={c.manager_due} />
-        <DueCard label="Peer review" date={c.peer_due} />
       </div>
 
       <div className="rounded-xl border border-gray-200 bg-white">

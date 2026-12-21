@@ -4,24 +4,12 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Send, Star } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import { displayName } from "@/lib/utils";
 import type {
   Review,
   ReviewFormTemplate,
   ReviewQuestion,
   ReviewResponses,
-  PeerFeedbackRequest,
 } from "@/types/database";
-
-type Peer = PeerFeedbackRequest & {
-  reviewer?: {
-    full_name: string;
-    preferred_name: string | null;
-    first_name: string | null;
-    last_name: string | null;
-    email: string;
-  } | null;
-};
 
 export function ReviewForm({
   review,
@@ -30,7 +18,6 @@ export function ReviewForm({
   cycleName,
   cycleSelfDue,
   cycleManagerDue,
-  peerFeedback,
 }: {
   review: Review;
   template: ReviewFormTemplate;
@@ -38,7 +25,6 @@ export function ReviewForm({
   cycleName: string;
   cycleSelfDue: string | null;
   cycleManagerDue: string | null;
-  peerFeedback: Peer[];
 }) {
   const router = useRouter();
   const initial = mode === "self" ? review.self_responses : review.manager_responses;
@@ -97,7 +83,7 @@ export function ReviewForm({
           </h2>
           <p className="mt-0.5 text-xs text-gray-500">
             {mode === "self" && "Your self review"}
-            {mode === "manager" && "Manager review (side-by-side with self + peer responses)"}
+            {mode === "manager" && "Manager review (side-by-side with the self review)"}
             {mode === "view" && "Review summary"}
           </p>
           {(cycleSelfDue || cycleManagerDue) && (
@@ -129,7 +115,6 @@ export function ReviewForm({
             locked={locked}
             myDraft={draft[q.id]}
             otherSelf={review.self_responses[q.id]}
-            peers={peerFeedback}
             onRating={(r) => setRating(q.id, r)}
             onComment={(c) => setComment(q.id, c)}
           />
@@ -175,7 +160,6 @@ function QuestionRow({
   locked,
   myDraft,
   otherSelf,
-  peers,
   onRating,
   onComment,
 }: {
@@ -184,14 +168,10 @@ function QuestionRow({
   locked: boolean;
   myDraft: { rating: number | null; comment: string } | undefined;
   otherSelf: { rating: number | null; comment: string } | undefined;
-  peers: Peer[];
   onRating: (r: number) => void;
   onComment: (c: string) => void;
 }) {
   const showSelfReference = mode === "manager" && question.roles.includes("self");
-  const relevantPeers = peers.filter(
-    (p) => p.status === "completed" && p.response?.[question.id]
-  );
 
   return (
     <div className="rounded-lg border border-gray-200 p-4">
@@ -209,36 +189,6 @@ function QuestionRow({
         </div>
       )}
 
-      {relevantPeers.length > 0 && (
-        <div className="mt-3 space-y-2">
-          {relevantPeers.map((p) => (
-            <div
-              key={p.id}
-              className="rounded-lg border border-gray-100 bg-blue-50/30 p-3"
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-                Peer response
-                {!p.anonymous && p.reviewer && (
-                  <span className="ml-1 font-normal normal-case text-gray-500">
-                    · {displayName(p.reviewer)}
-                  </span>
-                )}
-                {p.anonymous && (
-                  <span className="ml-1 font-normal normal-case text-gray-400">
-                    · anonymous
-                  </span>
-                )}
-              </p>
-              <Stars rating={p.response[question.id]?.rating ?? 0} readonly />
-              {p.response[question.id]?.comment && (
-                <p className="mt-1 text-xs italic text-gray-700">
-                  {p.response[question.id].comment}
-                </p>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
 
       {mode !== "view" && (
         <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">

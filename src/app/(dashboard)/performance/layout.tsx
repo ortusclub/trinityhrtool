@@ -22,11 +22,8 @@ export default async function PerformanceLayout({
   const allTabs: PerfTab[] = [
     { label: "Overview", href: "/performance" },
     { label: "Reviews", href: "/performance/reviews" },
-    { label: "Peer Requests", href: "/performance/peer-requests" },
     { label: "Peer Feedback", href: "/performance/feedback" },
-    { label: "KPIs", href: "/performance/kpis" },
     { label: "Kudos", href: "/performance/kudos" },
-    { label: "1-on-1s", href: "/performance/one-on-ones" },
   ];
   const tabs = allTabs.filter((t) => !hidden.has(t.href));
 
@@ -37,7 +34,7 @@ export default async function PerformanceLayout({
           <Trophy size={22} /> Performance
         </h1>
         <p className="text-gray-600">
-          Your reviews, feedback, KPIs, and recognition in one place.
+          Your reviews, feedback, and recognition in one place.
         </p>
       </div>
       <PerformanceTabs tabs={tabs} />

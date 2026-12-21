@@ -630,86 +630,6 @@ export interface EmployeeLeavePlan {
   created_at: string;
 }
 
-// KPI types
-export type KpiUnitType =
-  | "percentage"
-  | "currency"
-  | "count"
-  | "score"
-  | "hours"
-  | "custom";
-export type KpiPeriodType = "monthly" | "quarterly" | "yearly";
-export type KpiAssignmentStatus = "active" | "completed" | "archived";
-
-export interface KpiDefinition {
-  id: string;
-  name: string;
-  description: string | null;
-  unit_type: KpiUnitType;
-  unit_label: string | null;
-  created_by: string;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface KpiAssignment {
-  id: string;
-  kpi_definition_id: string;
-  employee_id: string;
-  assigned_by: string;
-  period_type: KpiPeriodType;
-  period_start: string;
-  period_end: string;
-  target_value: number;
-  current_value: number;
-  status: KpiAssignmentStatus;
-  notes: string | null;
-  created_at: string;
-  updated_at: string;
-}
-
-export interface KpiUpdate {
-  id: string;
-  kpi_assignment_id: string;
-  updated_by: string;
-  old_value: number;
-  new_value: number;
-  notes: string | null;
-  created_at: string;
-}
-
-export interface KpiAssignmentWithDetails extends KpiAssignment {
-  kpi_definition?: KpiDefinition;
-  employee?: {
-    id: string;
-    full_name: string;
-    preferred_name?: string | null;
-    first_name?: string | null;
-    last_name?: string | null;
-    email: string;
-  };
-  assigned_by_user?: {
-    id: string;
-    full_name: string;
-    preferred_name?: string | null;
-    first_name?: string | null;
-    last_name?: string | null;
-    email: string;
-  };
-}
-
-export interface KpiUpdateWithUser extends KpiUpdate {
-  updated_by_user?: {
-    id: string;
-    full_name: string;
-    preferred_name?: string | null;
-    first_name?: string | null;
-    last_name?: string | null;
-    email: string;
-  };
-}
-
 export type PendingChangeType =
   | "bulk_import"
   | "field_value_upsert"
@@ -752,7 +672,7 @@ export interface PendingChangeWithRequester extends PendingChange {
 
 // ─── Performance ──────────────────────────────────────────────────────────
 
-export type ReviewQuestionRole = "self" | "manager" | "peer";
+export type ReviewQuestionRole = "self" | "manager";
 
 export interface ReviewQuestion {
   id: string;
@@ -809,36 +729,6 @@ export interface Review {
   signed_off_at: string | null;
   manager_reviewer_id: string | null;
   status: ReviewStatus;
-  created_at: string;
-  updated_at: string;
-}
-
-export type PeerFeedbackStatus = "pending" | "completed" | "declined";
-
-export interface PeerFeedbackRequest {
-  id: string;
-  review_id: string;
-  requested_by: string;
-  reviewer_id: string;
-  status: PeerFeedbackStatus;
-  response: ReviewResponses;
-  anonymous: boolean;
-  created_at: string;
-  completed_at: string | null;
-}
-
-export interface OneOnOne {
-  id: string;
-  manager_id: string | null;
-  employee_id: string;
-  scheduled_date: string;
-  agenda: string | null;
-  shared_notes: string | null;
-  manager_private_notes: string | null;
-  employee_private_notes: string | null;
-  /** Additional participant user IDs (excluding subject + manager). */
-  participants: string[];
-  created_by: string | null;
   created_at: string;
   updated_at: string;
 }

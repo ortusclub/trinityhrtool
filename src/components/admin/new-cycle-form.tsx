@@ -31,7 +31,6 @@ export function NewCycleForm({
   const [endDate, setEndDate] = useState(today);
   const [selfDue, setSelfDue] = useState("");
   const [managerDue, setManagerDue] = useState("");
-  const [peerDue, setPeerDue] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState("");
   const [deptFilter, setDeptFilter] = useState("");
@@ -92,7 +91,6 @@ export function NewCycleForm({
         end_date: endDate,
         self_due: selfDue || null,
         manager_due: managerDue || null,
-        peer_due: peerDue || null,
         participant_ids: Array.from(selected),
       }),
     });
@@ -165,14 +163,6 @@ export function NewCycleForm({
             type="date"
             value={managerDue}
             onChange={(e) => setManagerDue(e.target.value)}
-            className={inputClass}
-          />
-        </Field>
-        <Field label="Peer review due (optional)">
-          <input
-            type="date"
-            value={peerDue}
-            onChange={(e) => setPeerDue(e.target.value)}
             className={inputClass}
           />
         </Field>

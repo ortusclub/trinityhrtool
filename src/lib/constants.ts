@@ -66,23 +66,3 @@ export const getTzLabel = (tz: string | null | undefined): string =>
 export const getTzAbbrev = (tz: string | null | undefined): string =>
   TIMEZONE_OPTIONS.find((t) => t.value === tz)?.abbrev ?? tz ?? "—";
 
-export const KPI_UNIT_TYPES = {
-  percentage: { label: "Percentage", suffix: "%" },
-  currency: { label: "Currency", suffix: "" },
-  count: { label: "Count", suffix: "" },
-  score: { label: "Score", suffix: "" },
-  hours: { label: "Hours", suffix: "hrs" },
-  custom: { label: "Custom", suffix: "" },
-} as const;
-
-export const KPI_PERIOD_TYPES = {
-  monthly: { label: "Monthly" },
-  quarterly: { label: "Quarterly" },
-  yearly: { label: "Yearly" },
-} as const;
-
-export const KPI_STATUS_LABELS: Record<string, string> = {
-  active: "Active",
-  completed: "Completed",
-  archived: "Archived",
-};

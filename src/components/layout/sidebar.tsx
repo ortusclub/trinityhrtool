@@ -16,7 +16,6 @@ import {
   Menu,
   X,
   Palmtree,
-  Target,
   UsersRound,
   ChevronDown,
   SlidersHorizontal,
@@ -30,7 +29,6 @@ import {
   Upload,
   Inbox,
   Trophy,
-  CalendarClock,
   ShieldAlert,
   Wallet,
   Receipt,
@@ -76,7 +74,6 @@ const navSections: NavSection[] = [
       { label: "Holidays", href: "/holidays", icon: <CalendarHeart size={20} />, minRole: "employee" },
       { label: "Team Calendar", href: "/weekly", icon: <CalendarDays size={20} />, minRole: "employee" },
       { label: "Team Directory", href: "/team", icon: <UsersRound size={20} />, minRole: "employee" },
-      { label: "KPIs", href: "/kpis", icon: <Target size={20} />, minRole: "employee" },
       { label: "Performance", href: "/performance", icon: <Trophy size={20} />, minRole: "employee" },
       { label: "Workplace Concerns", href: "/concerns", icon: <ShieldAlert size={20} />, minRole: "employee" },
       { label: "Help & Guide", href: "/help", icon: <HelpCircle size={20} />, minRole: "employee" },
@@ -87,7 +84,6 @@ const navSections: NavSection[] = [
     minRole: "manager",
     items: [
       { label: "Team Attendance", href: "/attendance/team", icon: <Clock size={20} />, minRole: "manager" },
-      { label: "1-on-1s", href: "/one-on-ones", icon: <CalendarClock size={20} />, minRole: "manager" },
     ],
   },
   {

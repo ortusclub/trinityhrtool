@@ -3,7 +3,6 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowRight, Lock } from "lucide-react";
-import { RequestPeerButton } from "@/components/performance/request-peer-button";
 import type { Review, ReviewCycle } from "@/types/database";
 
 export default async function PerformanceReviewsPage() {
@@ -47,22 +46,6 @@ export default async function PerformanceReviewsPage() {
     );
   }
 
-  // Candidate reviewers for peer feedback = all active users except self
-  const { data: candidatesData } = await admin
-    .from("users")
-    .select("id, full_name, preferred_name, first_name, last_name, email")
-    .eq("is_active", true)
-    .neq("id", user.id)
-    .order("full_name");
-  const peerCandidates = (candidatesData ?? []) as Array<{
-    id: string;
-    full_name: string;
-    preferred_name: string | null;
-    first_name: string | null;
-    last_name: string | null;
-    email: string;
-  }>;
-
   return (
     <div className="rounded-xl border border-gray-200 bg-white">
       <ul className="divide-y divide-gray-100">
@@ -85,7 +68,6 @@ export default async function PerformanceReviewsPage() {
           const needsSelf =
             c?.status === "open" &&
             (r.status === "not_started" || r.status === "manager_done");
-          const canRequestPeer = c?.status === "open" && !!c?.peer_due;
           return (
             <li key={r.id} className="px-4 py-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -102,9 +84,6 @@ export default async function PerformanceReviewsPage() {
                     )}
                     {c?.self_due && (
                       <> · self due {format(parseISO(c.self_due), "MMM d")}</>
-                    )}
-                    {c?.peer_due && (
-                      <> · peer due {format(parseISO(c.peer_due), "MMM d")}</>
                     )}
                   </p>
                 </div>
@@ -127,14 +106,6 @@ export default async function PerformanceReviewsPage() {
                   {needsSelf ? "Fill self review" : "View"} <ArrowRight size={12} />
                 </Link>
               </div>
-              {canRequestPeer && (
-                <div className="mt-2">
-                  <RequestPeerButton
-                    reviewId={r.id}
-                    candidates={peerCandidates}
-                  />
-                </div>
-              )}
             </li>
           );
         })}

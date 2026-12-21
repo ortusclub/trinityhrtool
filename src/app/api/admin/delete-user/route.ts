@@ -51,10 +51,6 @@ export async function POST(request: Request) {
     admin.from("system_settings").update({ updated_by: null }).eq("updated_by", userId),
     // Null out updated_by on email templates
     admin.from("email_templates").update({ updated_by: null }).eq("updated_by", userId),
-    // Null out created_by / assigned_by / updated_by on KPI tables
-    admin.from("kpi_definitions").update({ created_by: null }).eq("created_by", userId),
-    admin.from("kpi_assignments").update({ assigned_by: null }).eq("assigned_by", userId),
-    admin.from("kpi_scores").update({ updated_by: null }).eq("updated_by", userId),
     // Null out notification log references
     admin.from("notification_log").update({ related_id: null }).eq("related_id", userId),
   ]);

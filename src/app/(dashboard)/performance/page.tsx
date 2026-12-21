@@ -2,12 +2,11 @@ import { getCurrentUser } from "@/lib/auth/helpers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { format, parseISO } from "date-fns";
-import { ArrowRight, Heart, Target, Users, CalendarClock, Lock } from "lucide-react";
+import { ArrowRight, Heart, Lock } from "lucide-react";
 import { displayName } from "@/lib/utils";
 import type {
   Review,
   ReviewCycle,
-  PeerFeedbackRequest,
   KudosWithUsers,
 } from "@/types/database";
 
@@ -15,24 +14,16 @@ export default async function PerformanceOverviewPage() {
   const user = await getCurrentUser();
   const admin = createAdminClient();
 
-  // Reviews + independent counts can run in parallel. Cycles depend on
+  // Reviews + kudos can run in parallel. Cycles depend on
   // reviews so it's a second round-trip.
   const [
     { data: reviewsData },
-    { count: pendingPeerCount },
     { data: kudosRows },
-    { count: kpiCount },
-    { count: oneOnOneCount },
   ] = await Promise.all([
     admin
       .from("reviews")
       .select("id, cycle_id, status")
       .eq("employee_id", user.id),
-    admin
-      .from("peer_feedback_requests")
-      .select("id", { count: "exact", head: true })
-      .eq("reviewer_id", user.id)
-      .eq("status", "pending"),
     admin
       .from("kudos")
       .select(
@@ -41,15 +32,6 @@ export default async function PerformanceOverviewPage() {
       .eq("recipient_id", user.id)
       .order("created_at", { ascending: false })
       .limit(3),
-    admin
-      .from("kpi_assignments")
-      .select("id", { count: "exact", head: true })
-      .eq("employee_id", user.id)
-      .eq("status", "active"),
-    admin
-      .from("one_on_ones")
-      .select("id", { count: "exact", head: true })
-      .or(`employee_id.eq.${user.id},manager_id.eq.${user.id}`),
   ]);
 
   const myReviews = (reviewsData ?? []) as Pick<
@@ -117,27 +99,6 @@ export default async function PerformanceOverviewPage() {
       </SummaryCard>
 
       <SummaryCard
-        icon={<Users size={14} />}
-        title="Peer Feedback"
-        href="/performance/peer-requests"
-      >
-        <p className="text-sm text-gray-700">
-          <strong>{pendingPeerCount ?? 0}</strong> pending request
-          {(pendingPeerCount ?? 0) === 1 ? "" : "s"}
-        </p>
-      </SummaryCard>
-
-      <SummaryCard
-        icon={<Target size={14} />}
-        title="KPIs"
-        href="/performance/kpis"
-      >
-        <p className="text-sm text-gray-700">
-          <strong>{kpiCount ?? 0}</strong> active
-        </p>
-      </SummaryCard>
-
-      <SummaryCard
         icon={<Heart size={14} />}
         title="Kudos"
         href="/performance/kudos"
@@ -154,16 +115,6 @@ export default async function PerformanceOverviewPage() {
             </em>
           </p>
         )}
-      </SummaryCard>
-
-      <SummaryCard
-        icon={<CalendarClock size={14} />}
-        title="1-on-1s"
-        href="/performance/one-on-ones"
-      >
-        <p className="text-sm text-gray-700">
-          <strong>{oneOnOneCount ?? 0}</strong> on record
-        </p>
       </SummaryCard>
 
       {openReviews.length === 0 && myReviews.length > 0 && (

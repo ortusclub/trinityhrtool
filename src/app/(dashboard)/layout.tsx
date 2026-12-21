@@ -17,7 +17,6 @@ export default async function DashboardLayout({
   const [
     { data: comingSoon },
     { data: orderRow },
-    { count: pendingPeerCount },
     releasedPayslips,
   ] = await Promise.all([
       supabase
@@ -30,11 +29,6 @@ export default async function DashboardLayout({
         .select("value")
         .eq("key", "sidebar_order")
         .maybeSingle(),
-      supabase
-        .from("peer_feedback_requests")
-        .select("id", { count: "exact", head: true })
-        .eq("reviewer_id", user.id)
-        .eq("status", "pending"),
       anyReleased(supabase),
     ]);
 
@@ -58,9 +52,6 @@ export default async function DashboardLayout({
         userRole={user.role}
         comingSoonRoutes={comingSoonRoutes}
         sidebarOrder={sidebarOrder}
-        badges={{
-          "/performance": pendingPeerCount ?? 0,
-        }}
       />
       {/* isolate: gives BrandBackdrop a stacking context to sit inside,
           so its -z-10 lands above the page background, not behind it. */}

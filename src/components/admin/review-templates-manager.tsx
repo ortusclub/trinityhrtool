@@ -9,7 +9,7 @@ import type {
   ReviewQuestionRole,
 } from "@/types/database";
 
-const ROLES: ReviewQuestionRole[] = ["self", "manager", "peer"];
+const ROLES: ReviewQuestionRole[] = ["self", "manager"];
 
 function randomId(): string {
   return Math.random().toString(36).slice(2, 10);

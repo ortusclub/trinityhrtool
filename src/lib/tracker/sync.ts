@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchTrackerDay } from "./client";
+import { getAttendanceSource, writeTrackerAttendance, type TrackerAttendanceResult } from "./attendance";
 
 export interface TrackerSyncResult {
   date: string;
@@ -7,12 +8,15 @@ export interface TrackerSyncResult {
   saved: number;
   noActivity: number;
   unmatchedEmails: string[];
+  /** Set when the tracker is the attendance source: what was written to attendance_logs. */
+  attendance?: TrackerAttendanceResult;
 }
 
 /**
  * Copies one day of Ortus Tracker numbers into tracker_attendance_daily, matching
- * people by email. Shadow mode: it never touches attendance_logs or anything
- * else DeskTime feeds.
+ * people by email. While DeskTime is the attendance source that is all it does.
+ * Once the `attendance_source` setting is "tracker", it also writes attendance_logs
+ * (see writeTrackerAttendance), which is what flags, reports and payroll read.
  */
 export async function syncTrackerDate(date: string): Promise<TrackerSyncResult> {
   const supabase = createAdminClient();
@@ -67,5 +71,10 @@ export async function syncTrackerDate(date: string): Promise<TrackerSyncResult> 
     if (error) throw new Error(`Could not save tracker rows: ${error.message}`);
   }
 
-  return { date, fetched: trackerRows.length, saved: rows.length, noActivity, unmatchedEmails: unmatched };
+  const attendance =
+    (await getAttendanceSource(supabase)) === "tracker"
+      ? await writeTrackerAttendance(supabase, date, trackerRows)
+      : undefined;
+
+  return { date, fetched: trackerRows.length, saved: rows.length, noActivity, unmatchedEmails: unmatched, attendance };
 }

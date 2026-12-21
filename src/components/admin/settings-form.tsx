@@ -12,6 +12,8 @@ const SETTING_LABELS: Record<string, string> = {
   shift_cutoff_hour: "Day Start Time (activity before this time is attributed to the previous day's overtime)",
   pre_shift_window_hours:
     "Pre-shift Window (hours) — activity within this many hours of a scheduled start counts as today's clock-in",
+  attendance_source:
+    "Attendance Source — which system fills in clock in, clock out, late, early and absent (and so flags, reports and payroll)",
   attendance_flag_emails_enabled: "Send Attendance Flag Emails",
   birthday_emails_enabled: "Send Birthday Greeting Emails",
   anniversary_emails_enabled: "Send Work Anniversary Emails",
@@ -22,6 +24,14 @@ const BOOLEAN_SETTINGS = new Set([
   "birthday_emails_enabled",
   "anniversary_emails_enabled",
 ]);
+
+/** Settings with a fixed list of choices. Rendered as a dropdown. */
+const CHOICE_SETTINGS: Record<string, { value: string; label: string }[]> = {
+  attendance_source: [
+    { value: "desktime", label: "DeskTime" },
+    { value: "tracker", label: "Ortus Tracker" },
+  ],
+};
 
 /** Settings stored as an integer hour (0–23). Rendered as a time picker. */
 const HOUR_OF_DAY_SETTINGS = new Set(["shift_cutoff_hour"]);
@@ -97,6 +107,20 @@ export function SettingsForm({ settings }: { settings: SystemSetting[] }) {
                 }`}
               />
             </button>
+          ) : CHOICE_SETTINGS[key] ? (
+            <select
+              value={value}
+              onChange={(e) =>
+                setValues({ ...values, [key]: e.target.value })
+              }
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 shadow-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {CHOICE_SETTINGS[key].map((choice) => (
+                <option key={choice.value} value={choice.value}>
+                  {choice.label}
+                </option>
+              ))}
+            </select>
           ) : HOUR_OF_DAY_SETTINGS.has(key) ? (
             <select
               value={value}

@@ -6,8 +6,9 @@ function isoDate(d: Date) {
   return d.toISOString().slice(0, 10);
 }
 
-// Shadow mode only: copies Ortus Tracker numbers into their own table so they can
-// be compared with DeskTime. Does not touch attendance_logs or flags.
+// Copies Ortus Tracker numbers into their own table so they can be compared with
+// DeskTime. When the attendance_source setting is "tracker" it also writes
+// attendance_logs; until then attendance_logs and flags are left to DeskTime.
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
   if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {

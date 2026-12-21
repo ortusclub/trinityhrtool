@@ -8,6 +8,7 @@ import type { SystemSetting } from "@/types/database";
 // First save persists the chosen value.
 const ENSURED_SETTINGS: Array<{ key: string; defaultValue: string }> = [
   { key: "pre_shift_window_hours", defaultValue: "5" },
+  { key: "attendance_source", defaultValue: "desktime" },
 ];
 
 // Settings we never want to show in this generic form (they have their own UI

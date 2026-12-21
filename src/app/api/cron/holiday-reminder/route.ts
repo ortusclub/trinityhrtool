@@ -7,17 +7,14 @@ import { formatInTimeZone } from "date-fns-tz";
 
 const MANILA_TZ = "Asia/Manila";
 
-// Countries Nager.Date can auto-fetch. Kosovo (XK) and the UAE (AE) are NOT in
+// Countries Nager.Date can auto-fetch. Kosovo (XK) is NOT in
 // Nager's coverage, so those still need manual entry — called out in the email.
 const FETCHABLE = [
   { code: "PH", label: "Philippines" },
   { code: "IT", label: "Italy" },
-  { code: "US", label: "United States" },
-  { code: "KR", label: "South Korea" },
 ] as const;
 const UNFETCHABLE = [
   { code: "XK", label: "Kosovo" },
-  { code: "AE", label: "United Arab Emirates" },
 ] as const;
 
 type NagerHoliday = { date: string; name: string; localName: string };

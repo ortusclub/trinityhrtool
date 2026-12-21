@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Calendar, Copy, RefreshCw, Trash2, Check, AlertTriangle } from "lucide-react";
 import { hasRole } from "@/lib/utils";
-import {
+import { ACTIVE_HOLIDAY_COUNTRIES,
   HOLIDAY_COUNTRY_LABELS,
   type HolidayCountry,
   type UserRole,
@@ -57,7 +57,7 @@ const EVENT_TYPES: {
   },
 ];
 
-const COUNTRY_OPTIONS = Object.keys(HOLIDAY_COUNTRY_LABELS) as HolidayCountry[];
+const COUNTRY_OPTIONS = ACTIVE_HOLIDAY_COUNTRIES;
 
 export function CalendarSyncForm({
   initialToken,

@@ -57,6 +57,11 @@ export const HOLIDAY_COUNTRY_LABELS: Record<HolidayCountry, string> = {
   KR: "South Korea",
 };
 
+// Regions staff can be assigned to and that get holidays. AE/US/KR were retired
+// on 2026-12-21 (no active staff); they stay in HolidayCountry + the labels so
+// former employees' records still display.
+export const ACTIVE_HOLIDAY_COUNTRIES: HolidayCountry[] = ["PH", "XK", "IT"];
+
 export type Company =
   | "Ortus Strategy Pte. Ltd."
   | "m-Club Coaching LTD."

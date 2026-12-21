@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { Save, Calendar, Clock } from "lucide-react";
-import {
+import { ACTIVE_HOLIDAY_COUNTRIES,
   COMPANY_OPTIONS,
   HOLIDAY_COUNTRY_LABELS,
   type Company,
@@ -20,7 +20,7 @@ import { AvatarUpload } from "@/components/shared/avatar-upload";
 
 const ROLE_OPTIONS: UserRole[] = ["employee", "manager", "hr_support", "hr_admin", "super_admin"];
 
-const COUNTRY_OPTIONS = Object.keys(HOLIDAY_COUNTRY_LABELS) as HolidayCountry[];
+const COUNTRY_OPTIONS = ACTIVE_HOLIDAY_COUNTRIES;
 
 const labelClass = "block text-sm font-medium text-gray-700";
 const inputClass =

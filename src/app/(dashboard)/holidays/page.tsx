@@ -1,6 +1,6 @@
 import { getCurrentUser } from "@/lib/auth/helpers";
 import { createClient } from "@/lib/supabase/server";
-import { HOLIDAY_COUNTRY_LABELS } from "@/types/database";
+import { ACTIVE_HOLIDAY_COUNTRIES, HOLIDAY_COUNTRY_LABELS } from "@/types/database";
 import type { Holiday, HolidayCountry } from "@/types/database";
 import { format, parseISO } from "date-fns";
 
@@ -17,20 +17,15 @@ export default async function HolidaysPage() {
     .order("date", { ascending: true });
 
   // Group by country
-  const grouped: Record<HolidayCountry, Holiday[]> = {
-    PH: [],
-    XK: [],
-    IT: [],
-    AE: [],
-    US: [],
-    KR: [],
-  };
+  const grouped = Object.fromEntries(
+    ACTIVE_HOLIDAY_COUNTRIES.map((c) => [c, [] as Holiday[]])
+  ) as Record<HolidayCountry, Holiday[]>;
 
   for (const holiday of holidays ?? []) {
     grouped[holiday.country as HolidayCountry]?.push(holiday);
   }
 
-  const countryOrder: HolidayCountry[] = ["PH", "XK", "IT", "AE", "US", "KR"];
+  const countryOrder = ACTIVE_HOLIDAY_COUNTRIES;
 
   return (
     <div className="space-y-6">

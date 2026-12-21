@@ -6,7 +6,7 @@ import { failed, payrollAdmin } from "../auth";
 // Manage Holidays for that year (Philippines unless countries are named —
 // the Non-PH payroll asks for XK, IT, AE, US, KR): the ones dated in it,
 // plus recurring ones moved to the same day of that year.
-const COUNTRIES = new Set(["PH", "XK", "IT", "AE", "US", "KR"]);
+const COUNTRIES = new Set(["PH", "XK", "IT"]);
 export async function GET(request: Request) {
   const admin = await payrollAdmin();
   if (admin instanceof NextResponse) return admin;

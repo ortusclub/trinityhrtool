@@ -5,12 +5,13 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Upload, Download } from "lucide-react";
 import type { Holiday, HolidayCountry } from "@/types/database";
+import { ACTIVE_HOLIDAY_COUNTRIES } from "@/types/database";
 import { HOLIDAY_COUNTRY_LABELS } from "@/types/database";
 import { format, parseISO } from "date-fns";
 import { HeaderFilter } from "@/components/shared/header-filter";
 import { SortButton, type SortDir } from "@/components/shared/sort-button";
 
-const COUNTRIES: HolidayCountry[] = ["PH", "XK", "IT", "AE", "US", "KR"];
+const COUNTRIES = ACTIVE_HOLIDAY_COUNTRIES;
 const VALID_COUNTRIES = new Set<string>(COUNTRIES);
 
 export function HolidayManager({ holidays }: { holidays: Holiday[] }) {

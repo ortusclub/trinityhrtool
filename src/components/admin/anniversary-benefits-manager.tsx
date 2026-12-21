@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, Save, Trash2, X, Pencil, Copy } from "lucide-react";
-import {
+import { ACTIVE_HOLIDAY_COUNTRIES,
   HOLIDAY_COUNTRY_LABELS,
   type HolidayCountry,
 } from "@/types/database";
@@ -18,7 +18,7 @@ type Benefit = {
   updated_at: string;
 };
 
-const COUNTRY_VALUES = Object.keys(HOLIDAY_COUNTRY_LABELS) as HolidayCountry[];
+const COUNTRY_VALUES = ACTIVE_HOLIDAY_COUNTRIES;
 
 const DEFAULT_BODY =
   "<ul>\n  <li>Add the benefits earned at this milestone here.</li>\n</ul>";

@@ -8,6 +8,7 @@ import { Pencil, Save, X, Calendar, Trash2, Plus, KeyRound, Palmtree, Download, 
 import { formatDistanceToNow, addMonths, parseISO, format, isValid } from "date-fns";
 import { EmployeeLeaveTypesModal } from "./employee-leave-types";
 import type { User, UserRole, HolidayCountry, Company, EmploymentType } from "@/types/database";
+import { ACTIVE_HOLIDAY_COUNTRIES } from "@/types/database";
 import { HOLIDAY_COUNTRY_LABELS, COMPANY_OPTIONS } from "@/types/database";
 import { displayName } from "@/lib/utils";
 import { TIMEZONE_OPTIONS, getTzLabel } from "@/lib/constants";
@@ -21,7 +22,7 @@ function formatRelative(ts: string | null): string {
   return `${formatDistanceToNow(new Date(ts))} ago`;
 }
 
-const COUNTRY_OPTIONS: HolidayCountry[] = ["PH", "XK", "IT", "AE", "US", "KR"];
+const COUNTRY_OPTIONS = ACTIVE_HOLIDAY_COUNTRIES;
 
 export function UserManagement({
   users,

@@ -17,7 +17,7 @@ import {
   Save,
   X,
 } from "lucide-react";
-import {
+import { ACTIVE_HOLIDAY_COUNTRIES,
   COMPANY_OPTIONS,
   HOLIDAY_COUNTRY_LABELS,
   type Company,
@@ -47,7 +47,7 @@ type Props = {
   canSeeEndDate: boolean;
 };
 
-const COUNTRY_OPTIONS: HolidayCountry[] = ["PH", "XK", "IT", "AE", "US", "KR"];
+const COUNTRY_OPTIONS = ACTIVE_HOLIDAY_COUNTRIES;
 
 export function DetailsEditor({
   user,

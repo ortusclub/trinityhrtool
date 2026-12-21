@@ -16,12 +16,12 @@ export default async function ReviewTemplatesPage() {
     <div className="space-y-6">
       <div>
         <Link
-          href="/admin/performance"
+          href="/performance/manage"
           className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft size={16} /> Back to Performance
+          <ArrowLeft size={16} /> Back to Manage
         </Link>
-        <h1 className="font-display text-[26px] leading-tight text-gray-900">Review Form Templates</h1>
+        <h2 className="font-display text-xl leading-tight text-gray-900">Review Form Templates</h2>
         <p className="text-gray-600">
           Build reusable question sets. Each question can be answered by any
           combination of self and manager.

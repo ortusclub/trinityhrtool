@@ -45,7 +45,6 @@ const FEATURES: ReadonlyArray<{
   { route: "/admin/bulk-import", label: "Bulk Import", group: "Admin" },
   { route: "/admin/pending-changes", label: "Pending Changes", group: "Admin" },
   { route: "/concerns/admin", label: "Concerns", group: "Admin" },
-  { route: "/admin/performance", label: "Performance", group: "Admin" },
   { route: "/admin/users", label: "Users", group: "Admin" },
   { route: "/admin/settings", label: "General", group: "Settings" },
   { route: "/admin/settings/emails", label: "Emails", group: "Settings" },

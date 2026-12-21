@@ -1,5 +1,7 @@
 import { Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { getCurrentUser } from "@/lib/auth/helpers";
+import { hasRole } from "@/lib/utils";
 import { PerformanceTabs, type PerfTab } from "./tab-nav";
 
 export default async function PerformanceLayout({
@@ -10,6 +12,7 @@ export default async function PerformanceLayout({
   // Filter out tabs that have been toggled "Coming Soon" so they don't
   // appear in the tab bar for non-super-admin users.
   const supabase = await createClient();
+  const user = await getCurrentUser();
   const { data: comingSoon } = await supabase
     .from("system_settings")
     .select("key")
@@ -24,6 +27,11 @@ export default async function PerformanceLayout({
     { label: "Reviews", href: "/performance/reviews" },
     { label: "Peer Feedback", href: "/performance/feedback" },
     { label: "Kudos", href: "/performance/kudos" },
+    // Cycle/template admin. Pages under /performance/manage also enforce
+    // requireRole("hr_admin") server-side; this just hides the tab.
+    ...(hasRole(user.role, "hr_admin")
+      ? [{ label: "Manage", href: "/performance/manage" }]
+      : []),
   ];
   const tabs = allTabs.filter((t) => !hidden.has(t.href));
 

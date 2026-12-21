@@ -30,10 +30,10 @@ export default async function CycleDetailPage({
     return (
       <div className="space-y-4">
         <Link
-          href="/admin/performance"
+          href="/performance/manage"
           className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft size={16} /> Back to Performance
+          <ArrowLeft size={16} /> Back to Manage
         </Link>
         <p className="text-red-600">Cycle not found.</p>
       </div>
@@ -90,14 +90,14 @@ export default async function CycleDetailPage({
     <div className="space-y-6">
       <div>
         <Link
-          href="/admin/performance"
+          href="/performance/manage"
           className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft size={16} /> Back to Performance
+          <ArrowLeft size={16} /> Back to Manage
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="font-display text-[26px] leading-tight text-gray-900">{c.name}</h1>
+            <h2 className="font-display text-xl leading-tight text-gray-900">{c.name}</h2>
             <p className="text-gray-600">
               {format(parseISO(c.start_date), "MMM d")} –{" "}
               {format(parseISO(c.end_date), "MMM d, yyyy")}

@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/payroll-app/[...path]": ["./src/payroll-app/**/*"],
   },
+  // Performance admin moved from its own sidebar item into a tab.
+  async redirects() {
+    return [
+      { source: "/admin/performance", destination: "/performance/manage", permanent: true },
+      { source: "/admin/performance/:path*", destination: "/performance/manage/:path*", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

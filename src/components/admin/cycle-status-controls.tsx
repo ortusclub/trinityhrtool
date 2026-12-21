@@ -31,7 +31,7 @@ export function CycleStatusControls({
       method: "DELETE",
     });
     setBusy(false);
-    if (res.ok) router.push("/admin/performance");
+    if (res.ok) router.push("/performance/manage");
   };
   return (
     <div className="flex gap-2">

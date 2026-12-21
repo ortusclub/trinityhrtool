@@ -104,7 +104,6 @@ const navSections: NavSection[] = [
       { label: "Bulk Import", href: "/admin/bulk-import", icon: <Upload size={20} />, minRole: "hr_admin", roles: ["hr_support", "hr_admin", "super_admin"] },
       { label: "Pending Changes", href: "/admin/pending-changes", icon: <Inbox size={20} />, minRole: "hr_admin" },
       { label: "Concerns", href: "/concerns/admin", icon: <ShieldAlert size={20} />, minRole: "hr_admin" },
-      { label: "Performance", href: "/admin/performance", icon: <Trophy size={20} />, minRole: "hr_admin" },
       { label: "Users", href: "/admin/users", icon: <Users size={20} />, minRole: "hr_admin" },
     ],
   },

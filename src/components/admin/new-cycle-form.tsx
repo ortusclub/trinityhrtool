@@ -100,7 +100,7 @@ export function NewCycleForm({
       setError(data.error ?? "Create failed");
       return;
     }
-    router.push(`/admin/performance/cycles/${data.cycle.id}`);
+    router.push(`/performance/manage/cycles/${data.cycle.id}`);
   };
 
   return (

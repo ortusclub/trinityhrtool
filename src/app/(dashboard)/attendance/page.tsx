@@ -54,7 +54,7 @@ export default async function AttendancePage() {
     <div className="space-y-6">
       <div>
         <h1 className="font-display text-[26px] leading-tight text-gray-900">My Attendance</h1>
-        <p className="text-gray-600">Your attendance history from DeskTime</p>
+        <p className="text-gray-600">Your attendance history</p>
       </div>
       <AttendanceTable shiftCutoffHour={shiftCutoffHour}
         initialLogs={logs ?? []}

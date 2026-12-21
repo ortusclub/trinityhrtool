@@ -5,6 +5,8 @@ import { loadAndRender } from "@/lib/email/render";
 import { getUniversalVars } from "@/lib/email/universal-vars";
 import { format, subDays } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
+import { getAttendanceSource } from "@/lib/tracker/attendance";
+import { fetchTrackerDay } from "@/lib/tracker/client";
 
 export async function GET(request: Request) {
   const authHeader = request.headers.get("authorization");
@@ -36,11 +38,27 @@ export async function GET(request: Request) {
     );
 
     // Also find employees with schedules but no attendance log (absent)
-    const { data: allActiveUsers } = await supabase
+    // "Tracked" people only: with DeskTime, those who have a DeskTime ID; with Ortus
+    // Tracker, those the tracker knows about. If the tracker cannot be reached, nobody
+    // is flagged absent for a missing log rather than everybody.
+    const attendanceSource = await getAttendanceSource(supabase);
+    let activeUsersQuery = supabase
       .from("users")
       .select("id, full_name, email, manager_id, desktime_employee_id, timezone, holiday_country")
-      .eq("is_active", true)
-      .not("desktime_employee_id", "is", null);
+      .eq("is_active", true);
+    if (attendanceSource === "desktime") {
+      activeUsersQuery = activeUsersQuery.not("desktime_employee_id", "is", null);
+    }
+    let { data: allActiveUsers } = await activeUsersQuery;
+    if (attendanceSource === "tracker") {
+      try {
+        const tracked = new Set((await fetchTrackerDay(flagDate)).map((t) => (t.email || "").toLowerCase()));
+        allActiveUsers = (allActiveUsers ?? []).filter((u) => tracked.has(u.email.toLowerCase()));
+      } catch (error) {
+        console.error("Could not read the tracker's employee list; skipping no-log absences:", error);
+        allActiveUsers = [];
+      }
+    }
 
     // Every employee who has ANY log for this date (regardless of status) — so
     // the no-log absent path below only fires for genuinely missing logs.

@@ -277,7 +277,7 @@ export function AttendanceTable({ initialLogs, userId, schedules, initialPunches
                   <th className="px-6 py-3 font-medium text-gray-600">Working Location</th>
                   <th
                     className="px-6 py-3 font-medium text-gray-600"
-                    title="Actual location based on biometric punches (Office) or DeskTime activity (Online)"
+                    title="Actual location based on biometric punches (Office) or tracked computer activity (Online)"
                   >
                     Actual Location
                   </th>

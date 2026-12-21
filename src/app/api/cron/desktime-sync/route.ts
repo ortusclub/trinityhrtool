@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchAllEmployees } from "@/lib/desktime/client";
 import { format, subDays } from "date-fns";
+import { getAttendanceSource } from "@/lib/tracker/attendance";
 
 export async function GET(request: Request) {
   // Verify cron secret
@@ -11,6 +12,11 @@ export async function GET(request: Request) {
   }
 
   const supabase = createAdminClient();
+
+  // Once attendance comes from Ortus Tracker, DeskTime must not overwrite it.
+  if ((await getAttendanceSource(supabase)) === "tracker") {
+    return NextResponse.json({ success: true, skipped: "attendance comes from Ortus Tracker" });
+  }
 
   // Support ?date=YYYY-MM-DD for manual syncs, default to today
   const url = new URL(request.url);

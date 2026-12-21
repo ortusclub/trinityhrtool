@@ -17,6 +17,10 @@ export interface TrackerDayEmployee {
   offlineTime: number;
   atWorkTime: number;
   isOnline: boolean;
+  /** Last time the person's tracker app reported in; null if it was never linked. Newer trackers only. */
+  lastSeenAt?: string | null;
+  /** Work sessions touching the day, not cut at midnight (ISO UTC). Newer trackers only. */
+  sessions?: { start: string; end: string; startLocal?: string; endLocal?: string; activeSecs?: number }[];
 }
 
 export function trackerConfigured(): boolean {
@@ -28,7 +32,7 @@ export async function fetchTrackerDay(date: string): Promise<TrackerDayEmployee[
   const secret = process.env.TRACKER_HR_SYNC_SECRET;
   if (!base || !secret) throw new Error("TRACKER_DASHBOARD_URL and TRACKER_HR_SYNC_SECRET are not set");
 
-  const url = `${base.replace(/\/+$/, "")}/api/hr/daily?date=${encodeURIComponent(date)}`;
+  const url = `${base.replace(/\/+$/, "")}/api/hr/daily?date=${encodeURIComponent(date)}&sessions=1`;
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${secret}`, Accept: "application/json" },
     cache: "no-store",

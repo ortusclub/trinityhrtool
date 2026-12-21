@@ -70,7 +70,8 @@ export async function GET(request: Request) {
             skipped++;
             continue;
           }
-          toInsert.push({ country: code, name: h.localName || h.name, date: h.date, year: nextYear, source: "nager" });
+          // English name (Nager "name"), not the local-language one (e.g. "Huwebes Santo").
+          toInsert.push({ country: code, name: h.name || h.localName, date: h.date, year: nextYear, source: "nager" });
           staged++;
         }
         perCountry.push({ code, label, staged, skipped });

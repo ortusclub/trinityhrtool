@@ -17,6 +17,8 @@ const UNFETCHABLE = [
   { code: "XK", label: "Kosovo" },
 ] as const;
 
+const ENGLISH_ONLY_LOCAL = new Set(["Huwebes Santo", "Biyernes Santo", "Sabado de Gloria"]);
+
 type NagerHoliday = { date: string; name: string; localName: string };
 
 // Fires once a year (Dec 1, via vercel.json). Pulls the upcoming year's public
@@ -71,8 +73,11 @@ export async function GET(request: Request) {
             continue;
           }
           // "English/Local" when they differ, e.g. "Maundy Thursday/Huwebes Santo".
+          // Holy Week local names aren't used day to day, so those stay English-only.
           const name =
-            h.localName && h.name && h.localName !== h.name ? `${h.name}/${h.localName}` : h.name || h.localName;
+            h.localName && h.name && h.localName !== h.name && !ENGLISH_ONLY_LOCAL.has(h.localName)
+              ? `${h.name}/${h.localName}`
+              : h.name || h.localName;
           toInsert.push({ country: code, name, date: h.date, year: nextYear, source: "nager" });
           staged++;
         }

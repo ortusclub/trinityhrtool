@@ -70,8 +70,10 @@ export async function GET(request: Request) {
             skipped++;
             continue;
           }
-          // English name (Nager "name"), not the local-language one (e.g. "Huwebes Santo").
-          toInsert.push({ country: code, name: h.name || h.localName, date: h.date, year: nextYear, source: "nager" });
+          // "English/Local" when they differ, e.g. "Maundy Thursday/Huwebes Santo".
+          const name =
+            h.localName && h.name && h.localName !== h.name ? `${h.name}/${h.localName}` : h.name || h.localName;
+          toInsert.push({ country: code, name, date: h.date, year: nextYear, source: "nager" });
           staged++;
         }
         perCountry.push({ code, label, staged, skipped });

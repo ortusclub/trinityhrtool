@@ -6,8 +6,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { fetchTrackerDay, trackerConfigured } from "@/lib/tracker/client";
 import {
   buildTrackerStatus,
+  makeWorkCalendar,
   silentFor,
-  NOT_REPORTING_AFTER_HOURS,
+  LOOKBACK_DAYS,
+  NOT_REPORTING_AFTER_WORK_DAYS,
+  type ScheduleRow,
   type TrackerState,
   type TrackerStatusReport,
 } from "@/lib/tracker/status";
@@ -18,18 +21,21 @@ const BADGE: Record<TrackerState, string> = {
   no_account: "bg-red-100 text-red-700",
   never_linked: "bg-red-100 text-red-700",
   not_reporting: "bg-amber-100 text-amber-700",
+  on_leave: "bg-blue-100 text-blue-700",
   reporting: "bg-green-100 text-green-700",
 };
 const LABEL: Record<TrackerState, string> = {
   no_account: "Not in the tracker",
   never_linked: "App never signed in",
   not_reporting: "Not reporting",
+  on_leave: "On leave",
   reporting: "Reporting",
 };
 const WHAT_TO_DO: Record<TrackerState, string> = {
   no_account: "Add them in Ortus Tracker with the same email as here.",
   never_linked: "They need to install the app and sign in.",
   not_reporting: "The app is closed, signed out or removed. Ask them to open it.",
+  on_leave: "",
   reporting: "",
 };
 
@@ -42,18 +48,45 @@ export default async function TrackerStatusPage() {
   const supabase = createAdminClient();
   const { data: users } = await supabase
     .from("users")
-    .select("id, full_name, email")
+    .select("id, full_name, email, timezone, holiday_country")
     .eq("is_active", true)
     .order("full_name");
 
   const now = new Date();
+
+  // What each person's working days were, so weekends, holidays and leave are not
+  // mistaken for a silent app.
+  const since = new Date(now.getTime() - (LOOKBACK_DAYS + 2) * 86_400_000).toISOString().slice(0, 10);
+  const until = new Date(now.getTime() + 2 * 86_400_000).toISOString().slice(0, 10);
+  const schedules: ScheduleRow[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data: page } = await supabase
+      .from("schedules")
+      .select("employee_id, day_of_week, is_rest_day, effective_from, effective_until")
+      .or(`effective_until.is.null,effective_until.gte.${since}`)
+      .order("employee_id")
+      .order("effective_from")
+      .range(from, from + 999);
+    schedules.push(...((page ?? []) as ScheduleRow[]));
+    if (!page || page.length < 1000) break;
+  }
+  const [{ data: holidays }, { data: leaves }] = await Promise.all([
+    supabase.from("holidays").select("date, country").gte("date", since).lte("date", until),
+    supabase
+      .from("leave_requests")
+      .select("employee_id, start_date, end_date, leave_duration")
+      .eq("status", "approved")
+      .lte("start_date", until)
+      .gte("end_date", since),
+  ]);
+  const calendar = makeWorkCalendar(schedules, holidays ?? [], leaves ?? []);
   let report: TrackerStatusReport | null = null;
   let problem: string | null = null;
   if (!trackerConfigured()) {
     problem = "The tracker address and secret are not set yet, so there is nothing to show.";
   } else {
     try {
-      report = buildTrackerStatus(users ?? [], await fetchTrackerDay(now.toISOString().slice(0, 10)), now);
+      report = buildTrackerStatus(users ?? [], await fetchTrackerDay(now.toISOString().slice(0, 10)), now, calendar);
     } catch (error) {
       problem = `Could not reach Ortus Tracker: ${error instanceof Error ? error.message : "unknown error"}`;
     }
@@ -86,13 +119,14 @@ export default async function TrackerStatusPage() {
       {report && (
         <>
           <div className="flex flex-wrap items-center gap-2 text-sm">
-            {(["no_account", "never_linked", "not_reporting", "reporting"] as const).map((state) => (
+            {(["no_account", "never_linked", "not_reporting", "on_leave", "reporting"] as const).map((state) => (
               <span key={state} className={`rounded-full px-3 py-1 font-medium ${BADGE[state]}`}>
                 {count(state)} {LABEL[state]}
               </span>
             ))}
             <span className="text-xs text-gray-500">
-              Not reporting means no contact from the app for {NOT_REPORTING_AFTER_HOURS / 24} days or more.
+              Not reporting means the app made no contact on {NOT_REPORTING_AFTER_WORK_DAYS} or more of the
+              person&apos;s working days. Rest days, holidays and approved leave are not counted.
             </span>
           </div>
 
@@ -127,6 +161,11 @@ export default async function TrackerStatusPage() {
                     </td>
                     <td className="px-4 py-3 text-gray-700">
                       {r.state === "no_account" ? "-" : r.isOnline ? "Online now" : silentFor(r.hoursSilent)}
+                      {r.missedWorkDays > 0 && (
+                        <div className="text-xs text-gray-500">
+                          {r.missedWorkDays} working day{r.missedWorkDays === 1 ? "" : "s"} missed
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-gray-600">{WHAT_TO_DO[r.state]}</td>
                   </tr>

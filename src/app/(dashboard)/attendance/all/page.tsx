@@ -63,7 +63,7 @@ export default async function AllAttendancePage() {
       <div>
         <h1 className="font-display text-[26px] leading-tight text-gray-900">All Attendance</h1>
         <p className="text-gray-600">
-          Company-wide attendance from DeskTime
+          Company-wide attendance
         </p>
       </div>
 

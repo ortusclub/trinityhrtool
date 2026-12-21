@@ -116,6 +116,15 @@ export function hasRole(
 }
 
 /**
+ * Who can run performance reviews (Performance → Manage: cycles, templates,
+ * completion). hr_support is outside the hasRole ladder, so it's listed
+ * explicitly alongside hr_admin and super_admin.
+ */
+export function canManagePerformance(role: string): boolean {
+  return role === "hr_support" || hasRole(role, "hr_admin");
+}
+
+/**
  * Returns true when a shift's working hours overlap the night-differential
  * window (22:00–06:00). Handles:
  *   - shifts that end at midnight (end="00:00" treated as 24:00)

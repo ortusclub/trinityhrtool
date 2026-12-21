@@ -1,10 +1,10 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { createClient } from "@/lib/supabase/server";
+import { requirePerformanceManager } from "@/lib/auth/helpers";
+import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { CycleStatusControls } from "@/components/admin/cycle-status-controls";
-import { displayName } from "@/lib/utils";
+import { displayName, hasRole } from "@/lib/utils";
 import type {
   ReviewCycle,
   ReviewFormTemplate,
@@ -16,9 +16,12 @@ export default async function CycleDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  await requireRole("hr_admin");
+  const viewer = await requirePerformanceManager();
+  // hr_support runs cycles but its profile access is deliberately limited,
+  // so it sees statuses here without opening anyone's review.
+  const canOpenReviews = hasRole(viewer.role, "hr_admin");
   const { id } = await params;
-  const supabase = await createClient();
+  const supabase = createAdminClient();
 
   const { data: cycle } = await supabase
     .from("review_cycles")
@@ -127,12 +130,8 @@ export default async function CycleDetailPage({
                   ? r.employee[0]
                   : null;
               if (!emp) return null;
-              return (
-                <li key={r.id}>
-                  <Link
-                    href={`/team/${emp.id}/performance`}
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
-                  >
+              const row = (
+                <>
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900">
                         {displayName(emp)}
@@ -147,7 +146,20 @@ export default async function CycleDetailPage({
                     >
                       {statusLabel[r.status]}
                     </span>
-                  </Link>
+                </>
+              );
+              return (
+                <li key={r.id}>
+                  {canOpenReviews ? (
+                    <Link
+                      href={`/team/${emp.id}/performance`}
+                      className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
+                    >
+                      {row}
+                    </Link>
+                  ) : (
+                    <div className="flex items-center gap-3 px-4 py-3">{row}</div>
+                  )}
                 </li>
               );
             })}

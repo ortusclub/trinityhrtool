@@ -1,12 +1,12 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { createClient } from "@/lib/supabase/server";
+import { requirePerformanceManager } from "@/lib/auth/helpers";
+import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { NewCycleForm } from "@/components/admin/new-cycle-form";
 
 export default async function NewCyclePage() {
-  await requireRole("hr_admin");
-  const supabase = await createClient();
+  await requirePerformanceManager();
+  const supabase = createAdminClient();
   const [{ data: templates }, { data: users }] = await Promise.all([
     supabase
       .from("review_form_templates")

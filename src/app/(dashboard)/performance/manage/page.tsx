@@ -1,5 +1,5 @@
-import { requireRole } from "@/lib/auth/helpers";
-import { createClient } from "@/lib/supabase/server";
+import { requirePerformanceManager } from "@/lib/auth/helpers";
+import { createAdminClient } from "@/lib/supabase/admin";
 import Link from "next/link";
 import { Plus, FileText } from "lucide-react";
 import { format, parseISO } from "date-fns";
@@ -9,8 +9,8 @@ import type {
 } from "@/types/database";
 
 export default async function AdminPerformancePage() {
-  await requireRole("hr_admin");
-  const supabase = await createClient();
+  await requirePerformanceManager();
+  const supabase = createAdminClient();
 
   const [{ data: cycles }, { data: templates }, { data: reviewCounts }] =
     await Promise.all([

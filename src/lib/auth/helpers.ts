@@ -2,7 +2,7 @@ import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import type { User, UserRole } from "@/types/database";
-import { hasRole } from "@/lib/utils";
+import { hasRole, canManagePerformance } from "@/lib/utils";
 
 // Middleware already validates the JWT via supabase.auth.getUser() for every
 // non-public route, so the session cookie is trustworthy by the time a page
@@ -37,6 +37,15 @@ export const getCurrentUser = cache(async (): Promise<User> => {
 export async function requireRole(minimumRole: UserRole): Promise<User> {
   const user = await getCurrentUser();
   if (!hasRole(user.role, minimumRole)) {
+    redirect("/");
+  }
+  return user;
+}
+
+/** Gate for Performance → Manage pages (hr_support, hr_admin, super_admin). */
+export async function requirePerformanceManager(): Promise<User> {
+  const user = await getCurrentUser();
+  if (!canManagePerformance(user.role)) {
     redirect("/");
   }
   return user;

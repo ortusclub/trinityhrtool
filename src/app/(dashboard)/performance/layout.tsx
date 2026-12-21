@@ -1,7 +1,7 @@
 import { Trophy } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth/helpers";
-import { hasRole } from "@/lib/utils";
+import { canManagePerformance } from "@/lib/utils";
 import { PerformanceTabs, type PerfTab } from "./tab-nav";
 
 export default async function PerformanceLayout({
@@ -28,8 +28,8 @@ export default async function PerformanceLayout({
     { label: "Peer Feedback", href: "/performance/feedback" },
     { label: "Kudos", href: "/performance/kudos" },
     // Cycle/template admin. Pages under /performance/manage also enforce
-    // requireRole("hr_admin") server-side; this just hides the tab.
-    ...(hasRole(user.role, "hr_admin")
+    // requirePerformanceManager() server-side; this just hides the tab.
+    ...(canManagePerformance(user.role)
       ? [{ label: "Manage", href: "/performance/manage" }]
       : []),
   ];

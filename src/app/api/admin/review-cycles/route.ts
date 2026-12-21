@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hasRole } from "@/lib/utils";
+import { canManagePerformance } from "@/lib/utils";
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -14,7 +14,7 @@ async function requireAdmin() {
     .select("role")
     .eq("id", authUser.id)
     .single();
-  if (!caller || !hasRole(caller.role, "hr_admin")) {
+  if (!caller || !canManagePerformance(caller.role)) {
     return { error: "Forbidden", status: 403 } as const;
   }
   return { authUser, caller } as const;

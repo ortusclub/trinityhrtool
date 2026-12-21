@@ -17,7 +17,7 @@ const UNFETCHABLE = [
   { code: "XK", label: "Kosovo" },
 ] as const;
 
-const ENGLISH_ONLY_LOCAL = new Set(["Huwebes Santo", "Biyernes Santo", "Sabado de Gloria"]);
+const ENGLISH_ONLY_LOCAL = new Set(["Huwebes Santo", "Biyernes Santo", "Sabado de Gloria", "Araw ng mga Bayani"]);
 
 type NagerHoliday = { date: string; name: string; localName: string };
 
@@ -73,7 +73,7 @@ export async function GET(request: Request) {
             continue;
           }
           // "English/Local" when they differ, e.g. "Maundy Thursday/Huwebes Santo".
-          // Holy Week local names aren't used day to day, so those stay English-only.
+          // Local names not used day to day (Holy Week, Heroes Day) stay English-only.
           const name =
             h.localName && h.name && h.localName !== h.name && !ENGLISH_ONLY_LOCAL.has(h.localName)
               ? `${h.name}/${h.localName}`

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { CycleStatusControls } from "@/components/admin/cycle-status-controls";
-import { displayName, hasRole } from "@/lib/utils";
+import { displayName } from "@/lib/utils";
 import type {
   ReviewCycle,
   ReviewFormTemplate,
@@ -16,10 +16,9 @@ export default async function CycleDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const viewer = await requirePerformanceManager();
-  // hr_support runs cycles but its profile access is deliberately limited,
-  // so it sees statuses here without opening anyone's review.
-  const canOpenReviews = hasRole(viewer.role, "hr_admin");
+  // Review contents are confidential (reviewee + manager only), so this page
+  // shows completion status and never links into a review.
+  await requirePerformanceManager();
   const { id } = await params;
   const supabase = createAdminClient();
 
@@ -150,16 +149,7 @@ export default async function CycleDetailPage({
               );
               return (
                 <li key={r.id}>
-                  {canOpenReviews ? (
-                    <Link
-                      href={`/team/${emp.id}/performance`}
-                      className="flex items-center gap-3 px-4 py-3 hover:bg-gray-50"
-                    >
-                      {row}
-                    </Link>
-                  ) : (
-                    <div className="flex items-center gap-3 px-4 py-3">{row}</div>
-                  )}
+                  <div className="flex items-center gap-3 px-4 py-3">{row}</div>
                 </li>
               );
             })}

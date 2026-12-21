@@ -84,11 +84,19 @@ export default async function TeamMemberPerformanceTab({
   // ─── Reviews + cycle context ────────────────────────────────────────────
   const canGiveKudos = currentUser.id !== userId;
 
+  // Review contents are confidential: only the reviewee and their manager
+  // (current direct manager, or whoever submitted the manager review) may
+  // see them. HR, skip-levels and admins get kudos here but no reviews.
   const { data: reviewsData } = await supabase
     .from("reviews")
     .select("*")
     .eq("employee_id", userId);
-  const reviewsList = (reviewsData ?? []) as Review[];
+  const reviewsList = ((reviewsData ?? []) as Review[]).filter(
+    (r) =>
+      isOwnProfile ||
+      isDirectManager ||
+      r.manager_reviewer_id === currentUser.id
+  );
   const cycleIds = reviewsList.map((r) => r.cycle_id);
 
   const [{ data: cyclesData }, { data: templatesData }] = await Promise.all([
@@ -113,12 +121,12 @@ export default async function TeamMemberPerformanceTab({
       if (!cycle || !template) return null;
       // Determine viewer's mode:
       // - own profile + cycle open → "self" (or "view" if already signed off)
-      // - manager/skip/admin + cycle open → "manager"
+      // - direct manager + cycle open → "manager"
       // - cycle closed → "view"
       let mode: "self" | "manager" | "view" = "view";
       if (cycle.status === "open" && r.status !== "signed_off") {
         if (isOwnProfile) mode = "self";
-        else if (isDirectManager || isSkipLevel || isAdmin) mode = "manager";
+        else if (isDirectManager) mode = "manager";
       }
       return {
         review: r,

@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { hasRole } from "@/lib/utils";
 import type { ReviewResponses, ReviewStatus } from "@/types/database";
 
 type Body = {
@@ -45,26 +44,16 @@ export async function PATCH(
     );
   }
 
-  const isAdmin = hasRole(caller.role, "hr_admin");
   const isSelf = review.employee_id === authUser.id;
 
-  // Check if caller is direct manager or skip-level
+  // Only the employee's direct manager writes the manager side. Reviews are
+  // confidential to the reviewee and their manager — no HR/admin/skip-level.
   const { data: emp } = await admin
     .from("users")
     .select("manager_id")
     .eq("id", review.employee_id)
     .single();
-  const isDirectManager = emp?.manager_id === authUser.id;
-  let isSkipLevel = false;
-  if (emp?.manager_id) {
-    const { data: mgr } = await admin
-      .from("users")
-      .select("manager_id")
-      .eq("id", emp.manager_id)
-      .single();
-    if (mgr?.manager_id === authUser.id) isSkipLevel = true;
-  }
-  const isManagerSide = isAdmin || isDirectManager || isSkipLevel;
+  const isManagerSide = emp?.manager_id === authUser.id;
 
   const body = (await request.json().catch(() => ({}))) as Body;
   if (!body.kind || !body.responses) {

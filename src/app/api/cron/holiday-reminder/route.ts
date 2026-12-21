@@ -73,9 +73,9 @@ export async function GET(request: Request) {
             continue;
           }
           // "English/Local" when they differ, e.g. "Maundy Thursday/Huwebes Santo".
-          // Local names not used day to day (Holy Week, Heroes Day) stay English-only.
+          // Local names not used day to day (Holy Week, Heroes Day) and all Italian ones stay English-only.
           const name =
-            h.localName && h.name && h.localName !== h.name && !ENGLISH_ONLY_LOCAL.has(h.localName)
+            h.localName && h.name && h.localName !== h.name && code !== "IT" && !ENGLISH_ONLY_LOCAL.has(h.localName)
               ? `${h.name}/${h.localName}`
               : h.name || h.localName;
           toInsert.push({ country: code, name, date: h.date, year: nextYear, source: "nager" });

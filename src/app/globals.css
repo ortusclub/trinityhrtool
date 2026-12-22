@@ -287,6 +287,14 @@
 .dark .bg-white\/95 { background-color: #1c1917; }
 .dark .bg-gray-50\/60 { background-color: #191614; }
 .dark .bg-gray-50\/50 { background-color: #191614; }
+.dark .bg-gray-50\/70 { background-color: #171513; }   /* shaded mode panels (KPIs) */
+.dark .bg-blue-50\/60 { background-color: #1f1c35; }   /* selected mode card */
+.dark .hover\:bg-gray-50\/60:hover { background-color: #211d1b; }
+.dark .hover\:bg-red-50:hover { background-color: #2b2023; }
+.dark .hover\:bg-blue-100:hover { background-color: #2a2645; }
+.dark .border-blue-200 { border-color: #3a3466; }
+.dark .hover\:border-blue-300:hover { border-color: #4a4380; }
+.dark .border-amber-200 { border-color: #4a3c17; }
 
 /* Hover surfaces */
 .dark .hover\:bg-gray-50:hover { background-color: #211d1b; }

@@ -25,6 +25,7 @@ export default async function PerformanceLayout({
   const allTabs: PerfTab[] = [
     { label: "Overview", href: "/performance" },
     { label: "Reviews", href: "/performance/reviews" },
+    { label: "KPIs", href: "/performance/kpis" },
     { label: "Peer Feedback", href: "/performance/feedback" },
     { label: "Kudos", href: "/performance/kudos" },
     // Cycle/template admin. Pages under /performance/manage also enforce

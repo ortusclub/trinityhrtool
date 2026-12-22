@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ClipboardCheck, MessageSquareText } from "lucide-react";
+import { ClipboardCheck, MessageSquareText, Target } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const ICONS = {
   cycles: ClipboardCheck,
   feedback: MessageSquareText,
+  kpis: Target,
 } as const;
 
 export type ManageLink = {
@@ -32,7 +33,7 @@ export function ManageNav({ links }: { links: ManageLink[] }) {
     .sort((a, b) => b.href.length - a.href.length)[0]?.href;
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {links.map((l) => {
         const isActive = active === l.href;
         const Icon = ICONS[l.icon];

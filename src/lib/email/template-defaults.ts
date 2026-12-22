@@ -471,6 +471,20 @@ export const EMAIL_TEMPLATE_DEFAULTS: EmailTemplateDefault[] = [
     variables: "task_count, review_word, when, due_today, tasks_html",
   },
   {
+    type: "kpi_results_reminder",
+    name: "KPIs — Record Results Reminder",
+    subject: "Record KPI results for {{period}}: {{people_count}} {{people_word}} still to do",
+    body: [
+      `<h2>{{period}} has ended</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `<p>Please record the KPI results for your team. These still have results missing:</p>`,
+      `{{people_html}}`,
+      `<p class="muted">Results feed each person's KPI score. Reminders go out through the month after a quarter ends until every result is in.</p>`,
+      button("Record results", "{{app_url}}/performance/kpis?view=team"),
+    ].join("\n"),
+    variables: "period, people_count, people_word, people_html",
+  },
+  {
     type: "review_manual_reminder",
     name: "Performance Review — Reminder from HR",
     subject: "Reminder: {{cycle_name}}, {{task_count}} {{review_word}} to submit",

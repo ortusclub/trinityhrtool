@@ -275,6 +275,7 @@ export function EmailTemplateEditor({
         "review_returned",
         "review_results_available",
         "review_overdue_digest",
+        "kpi_results_reminder",
       ],
     },
     {

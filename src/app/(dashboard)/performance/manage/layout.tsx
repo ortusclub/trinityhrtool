@@ -22,6 +22,12 @@ export default async function ManageLayout({
       href: "/performance/manage",
       icon: "cycles",
     },
+    {
+      label: "KPIs",
+      description: "Build the KPI library managers assign from, and bulk upload KPIs by CSV.",
+      href: "/performance/manage/kpi-library",
+      icon: "kpis",
+    },
   ];
 
   // The peer feedback queue shows authors' names, so it stays hr_admin+

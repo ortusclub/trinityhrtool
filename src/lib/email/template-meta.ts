@@ -183,6 +183,12 @@ export const TEMPLATE_META: Record<string, TemplateMeta> = {
     toggleKey: "performance_review_emails_enabled",
     toggleLabel: "Send performance review emails",
   },
+  kpi_results_reminder: {
+    sentWhen:
+      "Sent at 9:00 AM Manila in the month after a quarter ends (on the 1st, every Monday, and the last day of the month) to managers whose direct reports still have KPI results missing for a period that ended with that quarter. One email per manager.",
+    toggleKey: "kpi_reminder_emails_enabled",
+    toggleLabel: "Send KPI reminder emails",
+  },
   review_due_reminder: {
     sentWhen:
       "Sent at 9:00 AM Manila daily to anyone with an unsubmitted review due in 3 days or due today, using their own deadline (extensions included). One email per person. To: that person.",

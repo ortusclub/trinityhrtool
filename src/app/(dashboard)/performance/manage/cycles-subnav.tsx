@@ -38,7 +38,7 @@ const ITEMS = [
 export function CyclesSubnav() {
   const pathname = usePathname();
   // The peer feedback queue is its own section, with no sub-options.
-  if (pathname.startsWith("/performance/manage/feedback")) return null;
+  if (pathname.startsWith("/performance/manage/feedback") || pathname.startsWith("/performance/manage/kpi-library")) return null;
 
   const active = pathname.startsWith("/performance/manage/cycles/new")
     ? "new"

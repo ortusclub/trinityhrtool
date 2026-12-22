@@ -39,7 +39,7 @@
     },
     {
       "path": "/api/cron/open-review-cycles",
-      "schedule": "5 * * * *"
+      "schedule": "0 */4 * * *"
     },
     {
       "path": "/api/cron/review-reminders",

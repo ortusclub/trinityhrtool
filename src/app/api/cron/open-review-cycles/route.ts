@@ -5,7 +5,8 @@ import { participantTimezones } from "@/lib/performance/stage";
 import { notifyCycleOpened } from "@/lib/performance/notify";
 
 /**
- * Hourly cron: opens draft review cycles on their "Reviews open" date.
+ * Cron every 4 hours (00/04/08/12/16/20 UTC = 8am, 12pm, 4pm, 8pm, 12am,
+ * 4am Manila): opens draft review cycles on their "Reviews open" date.
  *
  * A cycle opens at 00:00 on its open date in the EARLIEST participant
  * timezone (Manila before Berlin), so nobody starts their open date unable

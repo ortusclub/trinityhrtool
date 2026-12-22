@@ -471,6 +471,20 @@ export const EMAIL_TEMPLATE_DEFAULTS: EmailTemplateDefault[] = [
     variables: "task_count, review_word, when, due_today, tasks_html",
   },
   {
+    type: "review_manual_reminder",
+    name: "Performance Review — Reminder from HR",
+    subject: "Reminder: {{cycle_name}}, {{task_count}} {{review_word}} to submit",
+    body: [
+      `<h2>Reminder: {{cycle_name}}</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `<p>HR is reminding you that you still have {{task_count}} {{review_word}} to submit:</p>`,
+      `{{tasks_html}}`,
+      `<p class="muted">Each due date ends at 11:59 pm in your own timezone. If you need more time, request an extension from the review page.</p>`,
+      button("Go to my reviews", "{{app_url}}/performance/reviews"),
+    ].join("\n"),
+    variables: "cycle_name, task_count, review_word, tasks_html",
+  },
+  {
     type: "review_extension_requested",
     name: "Performance Review — Extension Request (to HR)",
     subject: "{{requester_name}} asked for more time on {{cycle_name}}",

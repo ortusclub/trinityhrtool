@@ -10,6 +10,8 @@ export type ReviewerChip = {
   role: "primary" | "additional";
   submitted: boolean;
   name: string;
+  /** Deactivated (left the company). */
+  left?: boolean;
 };
 
 /**
@@ -156,8 +158,13 @@ export function ReviewerControls({
 
 function Chip({ chip, onRemove }: { chip: ReviewerChip; onRemove?: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-800">
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+        chip.left && !chip.submitted ? "bg-red-50 text-red-700" : "bg-gray-100 text-gray-800"
+      }`}
+    >
       {chip.name}
+      {chip.left && <span className="font-normal">(left)</span>}
       {chip.submitted && (
         <span title="Submitted" className="text-emerald-600">
           <Check size={11} />

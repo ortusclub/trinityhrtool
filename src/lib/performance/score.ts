@@ -54,3 +54,14 @@ export function formatScore(s: Score): string {
   const v = Number.isInteger(s.value) ? String(s.value) : s.value.toFixed(1);
   return `${v} / ${s.total}`;
 }
+
+/** Average of the numeric answers to one question across responses (null if none). */
+export function averageAnswer(
+  questionId: string,
+  responses: (ReviewResponses | null | undefined)[]
+): number | null {
+  const vals = responses
+    .map((r) => r?.[questionId]?.value)
+    .filter((v): v is number => typeof v === "number");
+  return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+}

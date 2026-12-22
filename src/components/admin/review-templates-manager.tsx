@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Copy, Lock, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { Copy, Eye, Lock, Pencil, Plus, Save, Trash2 } from "lucide-react";
+import { TemplatePreview } from "@/components/admin/template-preview";
 import type { ReviewFormTemplate, ReviewSection } from "@/types/database";
 import { AUDIENCE_LABEL } from "@/lib/performance/template";
 import { TemplateBuilder, newSection } from "@/components/admin/review-template-builder";
@@ -28,6 +29,10 @@ export function ReviewTemplatesManager({
   const [editing, setEditing] = useState<Editing>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<null | { name: string; sections: ReviewSection[] }>(null);
+  const previewModal = preview && (
+    <TemplatePreview name={preview.name} sections={preview.sections} onClose={() => setPreview(null)} />
+  );
 
   const startCreate = () => {
     setError(null);
@@ -135,6 +140,13 @@ export function ReviewTemplatesManager({
           </button>
           <button
             type="button"
+            onClick={() => setPreview({ name: editing.name, sections: editing.sections })}
+            className="inline-flex items-center gap-1 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+          >
+            <Eye size={14} /> Preview
+          </button>
+          <button
+            type="button"
             onClick={() => {
               if (confirm("Discard your changes?")) setEditing(null);
             }}
@@ -143,6 +155,7 @@ export function ReviewTemplatesManager({
             Cancel
           </button>
         </div>
+        {previewModal}
       </div>
     );
   }
@@ -201,6 +214,13 @@ export function ReviewTemplatesManager({
                     </div>
                   </div>
                   <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPreview({ name: t.name, sections: t.sections ?? [] })}
+                      className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                    >
+                      <Eye size={12} /> Preview
+                    </button>
                     {!isLocked && (
                       <button
                         type="button"
@@ -233,6 +253,7 @@ export function ReviewTemplatesManager({
           })}
         </div>
       )}
+      {previewModal}
     </div>
   );
 }

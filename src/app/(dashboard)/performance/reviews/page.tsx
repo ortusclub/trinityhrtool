@@ -23,6 +23,7 @@ type Emp = {
   last_name: string | null;
   email: string;
   hire_date: string | null;
+  is_active?: boolean;
 };
 
 const one = <T,>(v: T | T[] | null | undefined): T | null =>
@@ -47,7 +48,7 @@ export default async function PerformanceReviewsPage() {
     admin
       .from("review_reviewers")
       .select(
-        "role, submitted_at, due_date, review:reviews!inner(id, cycle_id, status, released_at, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, hire_date))"
+        "role, submitted_at, due_date, review:reviews!inner(id, cycle_id, status, released_at, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, hire_date, is_active))"
       )
       .eq("reviewer_id", user.id)
       .is("submitted_at", null),
@@ -118,7 +119,15 @@ export default async function PerformanceReviewsPage() {
   for (const t of assigned) {
     const c = cyclesById.get(t.review.cycle_id);
     // Released reviews are final on the reviewers' side: nothing to write.
-    if (!c || c.status !== "open" || t.review.status === "signed_off" || t.review.released_at) continue;
+    // Released reviews are final; reviewees who've left need nothing written.
+    if (
+      !c ||
+      c.status !== "open" ||
+      t.review.status === "signed_off" ||
+      t.review.released_at ||
+      t.employee.is_active === false
+    )
+      continue;
     const due = effectiveDueDate(c.end_date, t.extendedTo);
     pending.push({
       key: `rev-${t.review.id}`,

@@ -11,6 +11,10 @@ import {
   type WriterDeadline,
 } from "@/components/admin/participant-deadlines";
 import { displayName } from "@/lib/utils";
+import { formatScore, reviewerScore, writerScore } from "@/lib/performance/score";
+import { Download } from "lucide-react";
+import { RemindNow } from "@/components/admin/remind-now";
+import type { ReviewResponses } from "@/types/database";
 import { ReleaseBulk, ReleaseOne, type ReleaseTarget } from "@/components/admin/release-scores";
 import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
 import { isMonthlyScope, reviewScopeLabel } from "@/lib/performance/scope";
@@ -57,20 +61,20 @@ export default async function CycleDetailPage({
     c.template_id
       ? supabase
           .from("review_form_templates")
-          .select("id, name")
+          .select("id, name, sections")
           .eq("id", c.template_id)
           .single()
       : Promise.resolve({ data: null }),
     supabase
       .from("reviews")
       .select(
-        "id, employee_id, status, self_submitted_at, self_due_date, signed_off_at, released_at, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, hire_date, manager_id, timezone)"
+        "id, employee_id, status, self_submitted_at, self_due_date, signed_off_at, released_at, self_responses, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, hire_date, manager_id, timezone, is_active)"
       )
       .eq("cycle_id", id),
   ]);
 
-  const t = template as Pick<ReviewFormTemplate, "id" | "name"> | null;
-  type RawReview = Pick<Review, "id" | "employee_id" | "status" | "self_submitted_at" | "self_due_date" | "signed_off_at" | "released_at"> & {
+  const t = template as Pick<ReviewFormTemplate, "id" | "name" | "sections"> | null;
+  type RawReview = Pick<Review, "id" | "employee_id" | "status" | "self_submitted_at" | "self_due_date" | "signed_off_at" | "released_at" | "self_responses"> & {
     employee:
       | Array<{
           id: string;
@@ -83,6 +87,7 @@ export default async function CycleDetailPage({
           hire_date: string | null;
           manager_id: string | null;
           timezone: string | null;
+          is_active: boolean;
         }>
       | null;
   };
@@ -99,7 +104,7 @@ export default async function CycleDetailPage({
     reviewIds.length > 0
       ? supabase
           .from("review_reviewers")
-          .select("review_id, reviewer_id, role, submitted_at, due_date")
+          .select("review_id, reviewer_id, role, submitted_at, due_date, responses")
           .in("review_id", reviewIds)
       : Promise.resolve({ data: [] }),
     supabase
@@ -145,11 +150,14 @@ export default async function CycleDetailPage({
   }
   // Anyone who could still write right now: closing locks them out.
   const stillWriting: string[] = [];
+  // Distinct people "Remind now" would email (active, still within deadline).
+  const pendingWriters = new Set<string>();
   for (const r of reviewList) {
     if (r.status === "signed_off") continue;
     const emp = Array.isArray(r.employee) ? r.employee[0] : null;
     const empName = emp ? displayName(emp) : "Former employee";
     if (!r.self_submitted_at && !isPast(r.self_due_date, emp?.timezone)) {
+      if (emp?.is_active) pendingWriters.add(r.employee_id);
       stillWriting.push(
         `${empName}, self review (until ${format(parseISO(effectiveDueDate(c.end_date, r.self_due_date)), "MMM d")})`
       );
@@ -157,6 +165,8 @@ export default async function CycleDetailPage({
     if (r.released_at) continue;
     for (const rr of (reviewerRows ?? []).filter((x) => x.review_id === r.id)) {
       if (rr.submitted_at || isPast(rr.due_date, tzOf.get(rr.reviewer_id))) continue;
+      // `tzOf` only holds active users, so this skips reviewers who've left.
+      if (emp?.is_active && tzOf.has(rr.reviewer_id)) pendingWriters.add(rr.reviewer_id);
       stillWriting.push(
         `${nameOf.get(rr.reviewer_id) ?? "Former employee"}, reviewing ${empName} (until ${format(
           parseISO(effectiveDueDate(c.end_date, rr.due_date)),
@@ -169,6 +179,42 @@ export default async function CycleDetailPage({
   const releaseManagers = Array.from(primaryIds)
     .map((id) => ({ id, name: nameOf.get(id) ?? "Former employee" }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Reviewers who've left (deactivated): not in `people`, so look them up.
+  const inactiveIds = Array.from(
+    new Set((reviewerRows ?? []).map((rr) => rr.reviewer_id).filter((rid) => !nameOf.has(rid)))
+  );
+  const { data: leftUsers } =
+    inactiveIds.length > 0
+      ? await supabase
+          .from("users")
+          .select("id, full_name, preferred_name, first_name, last_name, email")
+          .in("id", inactiveIds)
+      : { data: [] };
+  const leftIds = new Set((leftUsers ?? []).map((u) => u.id));
+  for (const u of leftUsers ?? []) nameOf.set(u.id, displayName(u));
+
+  // What HR needs to sort out because someone left mid-cycle.
+  const departures: string[] = [];
+  if (c.status !== "closed") {
+    for (const r of reviewList) {
+      if (r.status === "signed_off") continue;
+      const emp = Array.isArray(r.employee) ? r.employee[0] : null;
+      if (emp && !emp.is_active) {
+        departures.push(`${displayName(emp)} has left. Remove them from the cycle, or keep their review for the record.`);
+        continue;
+      }
+      for (const rr of (reviewerRows ?? []).filter((x) => x.review_id === r.id)) {
+        if (leftIds.has(rr.reviewer_id) && !rr.submitted_at && !r.released_at) {
+          departures.push(
+            `${nameOf.get(rr.reviewer_id)} has left and hadn't submitted their review of ${
+              emp ? displayName(emp) : "a former employee"
+            }. ${rr.role === "primary" ? "Change the reviewer" : "Remove them or change the reviewer"}.`
+          );
+        }
+      }
+    }
+  }
+
   const chipsByReview = new Map<string, ReviewerChip[]>();
   for (const rr of reviewerRows ?? []) {
     const list = chipsByReview.get(rr.review_id) ?? [];
@@ -177,6 +223,7 @@ export default async function CycleDetailPage({
       role: rr.role,
       submitted: !!rr.submitted_at,
       name: nameOf.get(rr.reviewer_id) ?? "Former employee",
+      left: leftIds.has(rr.reviewer_id),
     });
     chipsByReview.set(rr.review_id, list);
   }
@@ -262,10 +309,36 @@ export default async function CycleDetailPage({
         <InfoCard label="Reviews due" value={`${format(parseISO(c.end_date), "MMM d, yyyy")} · 11:59 pm local`} />
       </div>
 
+      {departures.length > 0 && (
+        <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+          <p className="font-semibold">
+            {departures.length} {departures.length === 1 ? "review needs" : "reviews need"} attention:
+            someone left the company
+          </p>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+            {departures.map((d) => (
+              <li key={d}>{d}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 p-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-gray-900">Participants</h2>
+            <div className="flex flex-wrap items-center gap-2">
+            {c.status === "open" && <RemindNow cycleId={c.id} pending={pendingWriters.size} />}
+            {c.status !== "draft" && reviewList.length > 0 && (
+              <>
+                <a
+                  href={`/api/admin/review-cycles/${c.id}/export`}
+                  className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
+                >
+                  <Download size={12} /> Export results
+                </a>
+              </>
+            )}
             {c.status === "open" && (
               <ReleaseBulk
                 cycleId={c.id}
@@ -273,6 +346,7 @@ export default async function CycleDetailPage({
                 managers={releaseManagers}
               />
             )}
+            </div>
           </div>
         </div>
         {reviewList.length === 0 ? (
@@ -290,6 +364,11 @@ export default async function CycleDetailPage({
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium text-gray-900">
                         {displayName(emp)}
+                        {!emp.is_active && (
+                          <span className="ml-2 rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-red-700">
+                            Left company
+                          </span>
+                        )}
                       </p>
                       <p className="truncate text-xs text-gray-500">
                         {emp.email}
@@ -352,6 +431,27 @@ export default async function CycleDetailPage({
                       />
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-1">
+                      {(() => {
+                        const sections = t?.sections ?? [];
+                        const subs = (reviewerRows ?? [])
+                          .filter((rr) => rr.review_id === r.id && rr.submitted_at)
+                          .map((rr) => rr.responses as ReviewResponses);
+                        const rs = reviewerScore(sections, subs);
+                        const ss = r.self_submitted_at
+                          ? writerScore(sections, "self", r.self_responses as ReviewResponses)
+                          : null;
+                        if (!rs && !ss) return null;
+                        return (
+                          <p className="text-right text-xs text-gray-600">
+                            <span className="font-semibold text-gray-900">
+                              {rs ? formatScore(rs) : "—"}
+                            </span>
+                            {rs && rs.count > 1 && <span className="text-gray-400"> (avg of {rs.count})</span>}
+                            <br />
+                            <span className="text-gray-400">Self {ss ? formatScore(ss) : "—"}</span>
+                          </p>
+                        );
+                      })()}
                       <span
                         className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusStyles[r.status]}`}
                       >

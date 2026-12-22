@@ -14,10 +14,57 @@ export default async function ManageCyclesPage() {
     supabase.from("review_cycles").select("*").order("start_date", { ascending: false }),
     supabase.from("review_form_templates").select("id, name"),
     // Company-wide and growing: page past the 1000-row cap.
-    fetchAllRows<{ id: string; cycle_id: string; status: string }>((from, to) =>
-      supabase.from("reviews").select("id, cycle_id, status").order("id").range(from, to)
+    fetchAllRows<{
+      id: string;
+      cycle_id: string;
+      status: string;
+      released_at: string | null;
+      employee: { is_active: boolean } | { is_active: boolean }[] | null;
+    }>((from, to) =>
+      supabase
+        .from("reviews")
+        .select("id, cycle_id, status, released_at, employee:users!reviews_employee_id_fkey(is_active)")
+        .order("id")
+        .range(from, to)
     ),
   ]);
+
+  // Reviews stuck because someone left: a departed reviewee, or a departed
+  // reviewer who hadn't submitted. Only in cycles that aren't closed.
+  const liveCycle = new Set(
+    ((cycles ?? []) as ReviewCycle[]).filter((c) => c.status !== "closed").map((c) => c.id)
+  );
+  const attention = new Map<string, number>();
+  const bump = (cid: string) => attention.set(cid, (attention.get(cid) ?? 0) + 1);
+  const unsigned = reviews.filter((r) => liveCycle.has(r.cycle_id) && r.status !== "signed_off");
+  const flagged = new Set<string>();
+  for (const r of unsigned) {
+    const emp = Array.isArray(r.employee) ? r.employee[0] : r.employee;
+    if (emp && !emp.is_active) {
+      flagged.add(r.id);
+      bump(r.cycle_id);
+    }
+  }
+  const checkIds = unsigned.filter((r) => !flagged.has(r.id) && !r.released_at);
+  const cycleOfReview = new Map(checkIds.map((r) => [r.id, r.cycle_id]));
+  for (let i = 0; i < checkIds.length; i += 200) {
+    const { data } = await supabase
+      .from("review_reviewers")
+      .select("review_id, reviewer:users!review_reviewers_reviewer_id_fkey(is_active)")
+      .in("review_id", checkIds.slice(i, i + 200).map((r) => r.id))
+      .is("submitted_at", null);
+    const seen = new Set<string>();
+    for (const rr of (data ?? []) as unknown as {
+      review_id: string;
+      reviewer: { is_active: boolean } | { is_active: boolean }[] | null;
+    }[]) {
+      const u = Array.isArray(rr.reviewer) ? rr.reviewer[0] : rr.reviewer;
+      if (u && !u.is_active && !seen.has(rr.review_id)) {
+        seen.add(rr.review_id);
+        bump(cycleOfReview.get(rr.review_id)!);
+      }
+    }
+  }
 
   const templateName = new Map((templates ?? []).map((t) => [t.id, t.name]));
   const counts = new Map<string, { total: number; signed: number }>();
@@ -42,6 +89,7 @@ export default async function ManageCyclesPage() {
     templateName: c.template_id ? (templateName.get(c.template_id) ?? null) : null,
     total: counts.get(c.id)?.total ?? 0,
     signed: counts.get(c.id)?.signed ?? 0,
+    attention: attention.get(c.id) ?? 0,
   }));
 
   return (

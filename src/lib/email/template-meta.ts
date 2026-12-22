@@ -189,6 +189,12 @@ export const TEMPLATE_META: Record<string, TemplateMeta> = {
     toggleKey: "performance_review_emails_enabled",
     toggleLabel: "Send performance review emails",
   },
+  review_manual_reminder: {
+    sentWhen:
+      "Sent when HR presses Remind now on a cycle page. To: everyone in that cycle who still has a review to submit and is still within their deadline (extensions included). One email per person.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
   review_extension_requested: {
     sentWhen:
       "Sent when a reviewee or reviewer requests more time. To: the recipients below.",

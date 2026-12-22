@@ -426,7 +426,7 @@ export function ReviewForm({
 }
 
 /** Input for one question, by type. */
-function AnswerInput({
+export function AnswerInput({
   q,
   value,
   onChange,

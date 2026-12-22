@@ -18,6 +18,8 @@ export type CycleRow = {
   templateName: string | null;
   total: number;
   signed: number;
+  /** Reviews stuck because someone left the company. */
+  attention: number;
 };
 
 type Filter = "all" | CycleStage;
@@ -99,6 +101,11 @@ export function CycleList({ cycles }: { cycles: CycleRow[] }) {
                   >
                     {STAGE_LABEL[c.stage]}
                   </span>
+                  {c.attention > 0 && (
+                    <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-red-700">
+                      {c.attention} need{c.attention === 1 ? "s" : ""} attention
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-gray-500">
                   {c.scope ? `${c.scope} · ` : ""}

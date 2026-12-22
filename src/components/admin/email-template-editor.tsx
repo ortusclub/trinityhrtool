@@ -269,6 +269,7 @@ export function EmailTemplateEditor({
       types: [
         "review_tasks_assigned",
         "review_due_reminder",
+        "review_manual_reminder",
         "review_extension_requested",
         "review_extension_decided",
         "review_returned",

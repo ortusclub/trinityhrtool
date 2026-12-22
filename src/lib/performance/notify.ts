@@ -119,7 +119,8 @@ async function tasksFor(
     if (!r.self_submitted_at) {
       add(r.employee_id, { label: "Your self review", due: effectiveDueDate(cycle.end_date, r.self_due_date) });
     }
-    if (r.released_at) continue;
+    // Nothing to write for someone who's left (people() is active-only).
+    if (r.released_at || !emp) continue;
     for (const rr of (reviewers ?? []).filter((x) => x.review_id === r.id && !x.submitted_at)) {
       add(rr.reviewer_id, {
         label: `Review of ${emp ? displayName(emp) : "a former employee"}`,
@@ -172,6 +173,37 @@ export async function notifyCycleOpened(admin: Admin, cycleId: string): Promise<
     const { data } = await admin.from("reviews").select("id").eq("cycle_id", cycleId);
     await notifyTasksAssigned(admin, (data ?? []).map((r) => r.id));
   });
+}
+
+/**
+ * HR pressed "Remind now": everyone in the cycle with something still to
+ * submit who's still within their deadline. Returns how many were emailed,
+ * or null when performance emails are switched off.
+ */
+export async function sendRemindNow(
+  admin: Admin,
+  cycleId: string,
+  isPast: (due: string, tz: string | null) => boolean
+): Promise<number | null> {
+  if (!(await enabled(admin))) return null;
+  let sent = 0;
+  await safely("remind now", async () => {
+    const { data } = await admin.from("reviews").select("id").eq("cycle_id", cycleId);
+    const { byWriter, cycleName, people: ppl } = await tasksFor(admin, (data ?? []).map((r) => r.id));
+    for (const [writer, all] of byWriter) {
+      const p = ppl.get(writer)!;
+      const tasks = all.filter((t) => !isPast(t.due, p.timezone));
+      if (tasks.length === 0) continue;
+      await send("review_manual_reminder", p, {
+        cycle_name: cycleName,
+        task_count: String(tasks.length),
+        review_word: tasks.length === 1 ? "review" : "reviews",
+        tasks_html: tasksHtml(tasks),
+      });
+      sent++;
+    }
+  });
+  return sent;
 }
 
 /** Someone asked for more time: tell HR. */

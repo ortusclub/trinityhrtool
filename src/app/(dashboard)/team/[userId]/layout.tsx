@@ -106,8 +106,26 @@ export default async function TeamMemberLayout({
     if (mgr?.manager_id === currentUser.id) isSkipLevel = true;
   }
   const canSeeRestricted = isAdmin || isOwnProfile || isDirectManager;
+  // Assigned reviewers (incl. additional reviewers outside the reporting
+  // line) also need this tab to reach the review they're writing.
+  let isAssignedReviewer = false;
+  if (!(isAdmin || isOwnProfile || isDirectManager || isSkipLevel)) {
+    const { data: theirReviews } = await supabase
+      .from("reviews")
+      .select("id")
+      .eq("employee_id", userId);
+    const ids = (theirReviews ?? []).map((r) => r.id);
+    if (ids.length > 0) {
+      const { count } = await supabase
+        .from("review_reviewers")
+        .select("id", { count: "exact", head: true })
+        .in("review_id", ids)
+        .eq("reviewer_id", currentUser.id);
+      isAssignedReviewer = (count ?? 0) > 0;
+    }
+  }
   const canSeePerformance =
-    isAdmin || isOwnProfile || isDirectManager || isSkipLevel;
+    isAdmin || isOwnProfile || isDirectManager || isSkipLevel || isAssignedReviewer;
 
   const tabs: Tab[] = [
     { label: "Profile", href: `/team/${userId}` },

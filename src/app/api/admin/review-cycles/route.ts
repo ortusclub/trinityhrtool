@@ -31,14 +31,12 @@ export async function POST(request: Request) {
     template_id,
     start_date,
     end_date,
-    self_due,
-    manager_due,
-    peer_due,
+    scope,
     participant_ids,
   } = body;
-  if (!name || !template_id || !start_date || !end_date) {
+  if (!name || !template_id || !scope || !start_date || !end_date) {
     return NextResponse.json(
-      { error: "name, template_id, start_date, end_date are required" },
+      { error: "name, template_id, scope, start_date, end_date are required" },
       { status: 400 }
     );
   }
@@ -50,9 +48,7 @@ export async function POST(request: Request) {
       template_id,
       start_date,
       end_date,
-      self_due: self_due ?? null,
-      manager_due: manager_due ?? null,
-      peer_due: peer_due ?? null,
+      scope,
       status: "draft",
       created_by: auth.authUser.id,
     })
@@ -71,7 +67,48 @@ export async function POST(request: Request) {
       cycle_id: cycle.id,
       employee_id,
     }));
-    await admin.from("reviews").insert(reviewRows);
+    const { data: reviews } = await admin
+      .from("reviews")
+      .insert(reviewRows)
+      .select("id, employee_id");
+
+    // Each review starts with its PRIMARY reviewer = the person's direct
+    // manager right now. Saved on the review, so a later manager change
+    // doesn't silently move it; HR changes reviewers on the cycle page.
+    const { data: people } = await admin
+      .from("users")
+      .select("id, manager_id")
+      .in("id", participant_ids);
+    const managerOf = new Map(
+      (people ?? []).map((u) => [u.id, u.manager_id as string | null])
+    );
+    // HR may have picked different/extra reviewers on the create form.
+    const picks = (body.reviewers ?? {}) as Record<
+      string,
+      { primary?: string | null; additional?: string[] }
+    >;
+    const reviewerRows: { review_id: string; reviewer_id: string; role: string }[] = [];
+    for (const r of reviews ?? []) {
+      const pick = picks[r.employee_id];
+      const primary =
+        pick && pick.primary !== undefined ? pick.primary : managerOf.get(r.employee_id);
+      const seen = new Set<string>([r.employee_id]);
+      if (primary && !seen.has(primary)) {
+        reviewerRows.push({ review_id: r.id, reviewer_id: primary, role: "primary" });
+        seen.add(primary);
+      }
+      for (const a of pick?.additional ?? []) {
+        if (seen.has(a)) continue;
+        reviewerRows.push({ review_id: r.id, reviewer_id: a, role: "additional" });
+        seen.add(a);
+      }
+    }
+    if (reviewerRows.length > 0) {
+      const { error: revErr } = await admin.from("review_reviewers").insert(reviewerRows);
+      if (revErr) {
+        return NextResponse.json({ error: revErr.message }, { status: 500 });
+      }
+    }
   }
 
   return NextResponse.json({ ok: true, cycle });

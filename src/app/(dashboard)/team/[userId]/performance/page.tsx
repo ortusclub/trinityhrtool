@@ -4,12 +4,16 @@ import { hasRole, displayName } from "@/lib/utils";
 import { redirect } from "next/navigation";
 import { KudosPanel } from "@/components/performance/kudos-panel";
 import { ReviewForm } from "@/components/performance/review-form";
+import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
+import { reviewScopeLabel } from "@/lib/performance/scope";
 import type {
   KudosWithUsers,
   Review,
   ReviewCycle,
   ReviewFormTemplate,
+  ReviewReviewer,
 } from "@/types/database";
+import type { ResponseBlock } from "@/components/performance/review-form";
 
 export default async function TeamMemberPerformanceTab({
   params,
@@ -24,7 +28,7 @@ export default async function TeamMemberPerformanceTab({
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, full_name, preferred_name, first_name, last_name, email, manager_id")
+    .select("id, full_name, preferred_name, first_name, last_name, email, manager_id, hire_date")
     .eq("id", userId)
     .single();
   if (!user) return null;
@@ -39,7 +43,33 @@ export default async function TeamMemberPerformanceTab({
       .single();
     if (mgr?.manager_id === currentUser.id) isSkipLevel = true;
   }
-  const canSee = isAdmin || isOwnProfile || isDirectManager || isSkipLevel;
+  // Reviews are confidential to the reviewee + reviewers currently assigned to
+  // each review. An assigned reviewer (e.g. an additional reviewer from
+  // another team) can open this tab even if they don't manage the person.
+  const { data: reviewsData } = await supabase
+    .from("reviews")
+    .select("*")
+    .eq("employee_id", userId);
+  const allReviews = (reviewsData ?? []) as Review[];
+  const { data: reviewerData } =
+    allReviews.length > 0
+      ? await supabase
+          .from("review_reviewers")
+          .select("*")
+          .in("review_id", allReviews.map((r) => r.id))
+      : { data: [] };
+  const reviewersByReview = new Map<string, ReviewReviewer[]>();
+  for (const rr of (reviewerData ?? []) as ReviewReviewer[]) {
+    const list = reviewersByReview.get(rr.review_id) ?? [];
+    list.push(rr);
+    reviewersByReview.set(rr.review_id, list);
+  }
+  const isReviewerOn = (reviewId: string) =>
+    (reviewersByReview.get(reviewId) ?? []).some((rr) => rr.reviewer_id === currentUser.id);
+  const reviewsList = allReviews.filter((r) => isOwnProfile || isReviewerOn(r.id));
+
+  const canSee =
+    isAdmin || isOwnProfile || isDirectManager || isSkipLevel || reviewsList.length > 0;
   if (!canSee) redirect(`/team/${userId}`);
 
   const employeeLabel = displayName(user);
@@ -84,19 +114,6 @@ export default async function TeamMemberPerformanceTab({
   // ─── Reviews + cycle context ────────────────────────────────────────────
   const canGiveKudos = currentUser.id !== userId;
 
-  // Review contents are confidential: only the reviewee and their manager
-  // (current direct manager, or whoever submitted the manager review) may
-  // see them. HR, skip-levels and admins get kudos here but no reviews.
-  const { data: reviewsData } = await supabase
-    .from("reviews")
-    .select("*")
-    .eq("employee_id", userId);
-  const reviewsList = ((reviewsData ?? []) as Review[]).filter(
-    (r) =>
-      isOwnProfile ||
-      isDirectManager ||
-      r.manager_reviewer_id === currentUser.id
-  );
   const cycleIds = reviewsList.map((r) => r.cycle_id);
 
   const [{ data: cyclesData }, { data: templatesData }] = await Promise.all([
@@ -105,6 +122,33 @@ export default async function TeamMemberPerformanceTab({
       : Promise.resolve({ data: [] }),
     supabase.from("review_form_templates").select("*"),
   ]);
+  const reviewerIds = Array.from(
+    new Set(((reviewerData ?? []) as ReviewReviewer[]).map((rr) => rr.reviewer_id))
+  );
+  const { data: reviewerUsers } =
+    reviewerIds.length > 0
+      ? await supabase
+          .from("users")
+          .select("id, full_name, preferred_name, first_name, last_name, email")
+          .in("id", reviewerIds)
+      : { data: [] };
+  const reviewerName = new Map((reviewerUsers ?? []).map((u) => [u.id, displayName(u)]));
+
+  // The viewer's own most recent extension request on each review.
+  const { data: myRequests } =
+    reviewsList.length > 0
+      ? await supabase
+          .from("review_extension_requests")
+          .select("review_id, status, requested_until, approved_until, created_at")
+          .eq("requester_id", currentUser.id)
+          .in("review_id", reviewsList.map((r) => r.id))
+          .order("created_at", { ascending: false })
+      : { data: [] };
+  const myLatestRequest = new Map<string, NonNullable<typeof myRequests>[number]>();
+  for (const req of myRequests ?? []) {
+    if (!myLatestRequest.has(req.review_id)) myLatestRequest.set(req.review_id, req);
+  }
+
   const cyclesById = new Map<string, ReviewCycle>();
   for (const c of (cyclesData ?? []) as ReviewCycle[]) cyclesById.set(c.id, c);
   const templatesById = new Map<string, ReviewFormTemplate>();
@@ -119,20 +163,60 @@ export default async function TeamMemberPerformanceTab({
         ? templatesById.get(cycle.template_id)
         : null;
       if (!cycle || !template) return null;
-      // Determine viewer's mode:
-      // - own profile + cycle open → "self" (or "view" if already signed off)
-      // - direct manager + cycle open → "manager"
-      // - cycle closed → "view"
-      let mode: "self" | "manager" | "view" = "view";
-      if (cycle.status === "open" && r.status !== "signed_off") {
-        if (isOwnProfile) mode = "self";
-        else if (isDirectManager) mode = "manager";
+      // Viewer's mode: reviewee → "self"; assigned reviewer → "reviewer";
+      // read-only once signed off, the cycle isn't open, or the due date has
+      // passed on the viewer's own clock.
+      const reviewers = reviewersByReview.get(r.id) ?? [];
+      const mineRow = reviewers.find((rr) => rr.reviewer_id === currentUser.id);
+      // The viewer's OWN due date: their extension if granted, else the cycle's.
+      const myExtension = isOwnProfile ? r.self_due_date : (mineRow?.due_date ?? null);
+      const myDue = effectiveDueDate(cycle.end_date, myExtension);
+      const pastDue = isPastReviewDeadline(myDue, currentUser.timezone);
+      const iSubmitted = isOwnProfile ? !!r.self_submitted_at : !!mineRow?.submitted_at;
+      const canRequestExtension =
+        (isOwnProfile || !!mineRow) &&
+        !iSubmitted &&
+        cycle.status === "open" &&
+        r.status !== "signed_off";
+      const writable = cycle.status === "open" && r.status !== "signed_off" && !pastDue;
+      const mode: "self" | "reviewer" | "view" = !writable
+        ? "view"
+        : isOwnProfile
+          ? "self"
+          : mineRow
+            ? "reviewer"
+            : "view";
+
+      // What the viewer can see besides their own answers: only SUBMITTED
+      // answers. Reviewers see the self review; the reviewee and every
+      // reviewer see the other reviewers' answers.
+      const reference: ResponseBlock[] = [];
+      if (!isOwnProfile && r.self_submitted_at) {
+        reference.push({ label: `Self review · ${employeeLabel}`, responses: r.self_responses });
       }
+      for (const rr of reviewers) {
+        if (rr.reviewer_id === currentUser.id || !rr.submitted_at) continue;
+        reference.push({
+          label: `${rr.role === "primary" ? "Reviewer" : "Additional reviewer"} · ${
+            reviewerName.get(rr.reviewer_id) ?? "Former employee"
+          }`,
+          responses: rr.responses,
+        });
+      }
+
       return {
         review: r,
         cycle,
         template,
         mode,
+        pastDue,
+        mine: isOwnProfile ? r.self_responses : (mineRow?.responses ?? null),
+        myLabel: isOwnProfile ? "Your self review" : "Your review",
+        reference,
+        myDue,
+        extended: !!myExtension,
+        canRequestExtension,
+        lastRequest: myLatestRequest.get(r.id) ?? null,
       };
     })
     .filter((x): x is NonNullable<typeof x> => x !== null);
@@ -150,12 +234,20 @@ export default async function TeamMemberPerformanceTab({
       {reviewBlocks.map((block) => (
         <div key={block.review.id} className="space-y-3">
           <ReviewForm
-            review={block.review}
+            reviewId={block.review.id}
+            status={block.review.status}
             template={block.template}
             mode={block.mode}
+            mine={block.mine}
+            myLabel={block.myLabel}
+            reference={block.reference}
             cycleName={block.cycle.name}
-            cycleSelfDue={block.cycle.self_due}
-            cycleManagerDue={block.cycle.manager_due}
+            cycleScope={reviewScopeLabel(block.cycle.scope, user.hire_date, block.cycle.start_date)}
+            cycleDue={block.myDue}
+            extended={block.extended}
+            canRequestExtension={block.canRequestExtension}
+            lastRequest={block.lastRequest}
+            pastDue={block.pastDue}
           />
         </div>
       ))}

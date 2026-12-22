@@ -698,9 +698,8 @@ export interface ReviewCycle {
   template_id: string | null;
   start_date: string;
   end_date: string;
-  self_due: string | null;
-  manager_due: string | null;
-  peer_due: string | null;
+  /** Period the review covers, e.g. "Q1 2027", "Full year 2027", "Probation". */
+  scope: string | null;
   status: ReviewCycleStatus;
   created_by: string | null;
   created_at: string;
@@ -728,9 +727,47 @@ export interface Review {
   manager_submitted_at: string | null;
   signed_off_at: string | null;
   manager_reviewer_id: string | null;
+  /** Extension for the self review; null = the cycle's due date. */
+  self_due_date: string | null;
   status: ReviewStatus;
   created_at: string;
   updated_at: string;
+}
+
+/**
+ * An assigned reviewer on a review: one "primary" (defaults to the direct
+ * manager when the cycle is created) plus optional "additional" reviewers.
+ * Each writes their own responses; the score averages all submitted ones.
+ */
+export type ReviewReviewerRole = "primary" | "additional";
+
+export interface ReviewReviewer {
+  id: string;
+  review_id: string;
+  reviewer_id: string;
+  role: ReviewReviewerRole;
+  responses: ReviewResponses;
+  submitted_at: string | null;
+  /** Extension for this reviewer; null = the cycle's due date. */
+  due_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type ExtensionStatus = "pending" | "approved" | "declined";
+
+export interface ReviewExtensionRequest {
+  id: string;
+  review_id: string;
+  requester_id: string;
+  part: "self" | "reviewer";
+  requested_until: string;
+  reason: string | null;
+  status: ExtensionStatus;
+  approved_until: string | null;
+  decided_by: string | null;
+  decided_at: string | null;
+  created_at: string;
 }
 
 export type KudosVisibility = "public" | "private";

@@ -96,18 +96,6 @@ export default async function FeedbackReviewPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-[20px] text-gray-900 dark:text-gray-100">
-            Peer feedback queue
-          </h2>
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            Forward feedback to a manager/department head, or dismiss it. The
-            author&apos;s name is shown to you only.
-          </p>
-        </div>
-      </div>
-
       <section className="space-y-3">
         <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
           Pending ({pending.length})

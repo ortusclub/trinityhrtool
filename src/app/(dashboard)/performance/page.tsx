@@ -4,6 +4,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { ArrowRight, Heart, Lock } from "lucide-react";
 import { displayName } from "@/lib/utils";
+import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
 import type {
   Review,
   ReviewCycle,
@@ -22,7 +23,7 @@ export default async function PerformanceOverviewPage() {
   ] = await Promise.all([
     admin
       .from("reviews")
-      .select("id, cycle_id, status")
+      .select("id, cycle_id, status, self_submitted_at, self_due_date")
       .eq("employee_id", user.id),
     admin
       .from("kudos")
@@ -36,13 +37,13 @@ export default async function PerformanceOverviewPage() {
 
   const myReviews = (reviewsData ?? []) as Pick<
     Review,
-    "id" | "cycle_id" | "status"
+    "id" | "cycle_id" | "status" | "self_submitted_at" | "self_due_date"
   >[];
   const { data: cycleRows } =
     myReviews.length > 0
       ? await admin
           .from("review_cycles")
-          .select("id, name, status, self_due")
+          .select("id, name, status, end_date")
           .in(
             "id",
             myReviews.map((r) => r.cycle_id)
@@ -50,11 +51,11 @@ export default async function PerformanceOverviewPage() {
       : { data: [] };
   const cyclesById = new Map<
     string,
-    Pick<ReviewCycle, "id" | "name" | "status" | "self_due">
+    Pick<ReviewCycle, "id" | "name" | "status" | "end_date">
   >();
   for (const c of (cycleRows ?? []) as Pick<
     ReviewCycle,
-    "id" | "name" | "status" | "self_due"
+    "id" | "name" | "status" | "end_date"
   >[]) {
     cyclesById.set(c.id, c);
   }
@@ -72,7 +73,11 @@ export default async function PerformanceOverviewPage() {
     return { review: r, cycle: c };
   });
   const openReviews = reviewBlocks.filter(
-    (b) => b.cycle?.status === "open" && b.review.status !== "signed_off"
+    (b) =>
+      b.cycle?.status === "open" &&
+      b.review.status !== "signed_off" &&
+      !b.review.self_submitted_at &&
+      !isPastReviewDeadline(effectiveDueDate(b.cycle.end_date, b.review.self_due_date), user.timezone)
   );
 
   return (
@@ -88,8 +93,8 @@ export default async function PerformanceOverviewPage() {
           <p className="text-sm text-gray-700">
             <strong>{openReviews.length}</strong> open review
             {openReviews.length === 1 ? "" : "s"} need your attention
-            {openReviews[0].cycle?.self_due &&
-              ` · self due ${format(parseISO(openReviews[0].cycle.self_due), "MMM d")}`}
+            {openReviews[0].cycle?.end_date &&
+              ` · due ${format(parseISO(openReviews[0].cycle.end_date), "MMM d")}`}
           </p>
         ) : (
           <p className="text-sm text-gray-500">

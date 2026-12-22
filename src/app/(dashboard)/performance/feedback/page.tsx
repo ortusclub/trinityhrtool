@@ -81,11 +81,15 @@ export default async function PerformanceFeedbackPage({
         />
       </div>
 
-      {mode === "send" ? (
-        <SendView userId={user.id} admin={admin} />
-      ) : (
-        <ReceivedView userId={user.id} admin={admin} />
-      )}
+      {/* Selected mode's content sits in a shaded panel so it reads as
+          belonging to the card chosen above (same pattern as Manage). */}
+      <div className="rounded-2xl border border-gray-200 bg-gray-50/70 p-4 dark:border-gray-700 dark:bg-gray-900/40">
+        {mode === "send" ? (
+          <SendView userId={user.id} admin={admin} />
+        ) : (
+          <ReceivedView userId={user.id} admin={admin} />
+        )}
+      </div>
     </div>
   );
 }
@@ -144,11 +148,11 @@ function ModeCard({
 }
 
 /**
- * Collapsible "How it works" panel. Closed by default so the mode cards stay
- * the focus; opens to a readable three-step explainer. Native <details>, so
+ * Collapsible "Information" panel. Closed by default so the mode cards stay
+ * the focus; opens to a few short points about the selected mode. Native <details>, so
  * it needs no client JS.
  */
-function Steps({
+function InfoPanel({
   label,
   steps,
 }: {
@@ -166,15 +170,20 @@ function Steps({
           className="transition-transform group-open:rotate-180"
         />
       </summary>
-      <ol className="mt-2 grid gap-4 rounded-xl border border-gray-200 bg-white px-4 py-4 sm:grid-cols-3 dark:border-gray-700 dark:bg-gray-800">
-        {steps.map((s, i) => (
+      <ol
+        className={cn(
+          "mt-2 grid gap-4 rounded-xl border border-gray-200 bg-white px-4 py-4 sm:grid-cols-2 dark:border-gray-700 dark:bg-gray-800",
+          steps.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"
+        )}
+      >
+        {steps.map((s) => (
           <li key={s.title} className="flex gap-3">
             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-50 text-blue-600 dark:bg-blue-950/40 dark:text-blue-400">
               {s.icon}
             </span>
             <span>
               <span className="block text-sm font-medium text-gray-900 dark:text-gray-100">
-                {i + 1}. {s.title}
+                {s.title}
               </span>
               <span className="block text-xs text-gray-600 dark:text-gray-400">
                 {s.text}
@@ -226,23 +235,28 @@ async function SendView({
 
   return (
     <div className="space-y-6">
-      <Steps
-        label="How it works"
+      <InfoPanel
+        label="Information"
         steps={[
           {
             icon: <PenLine size={14} />,
-            title: "You write it",
-            text: "Pick a team or a person and say what's on your mind.",
+            title: "Write feedback",
+            text: "Pick a department and write about them, or about someone in it.",
           },
           {
             icon: <ShieldCheck size={14} />,
-            title: "HR reviews and sends it",
-            text: "Only HR sees your name.",
+            title: "HR reviews it",
+            text: "HR checks it, then sends it on.",
           },
           {
             icon: <UserCheck size={14} />,
-            title: "Their manager shares it",
-            text: "It reaches the right manager without your name on it.",
+            title: "Manager shares it",
+            text: "The right manager passes it on to the person or department.",
+          },
+          {
+            icon: <EyeOff size={14} />,
+            title: "Feedback is anonymous",
+            text: "Only HR can see who wrote it.",
           },
         ]}
       />
@@ -341,22 +355,22 @@ async function ReceivedView({
 
   return (
     <div className="space-y-6">
-      <Steps
-        label="How it works"
+      <InfoPanel
+        label="Information"
         steps={[
           {
             icon: <ShieldCheck size={14} />,
-            title: "HR passes it to you",
+            title: "Sent by HR",
             text: "Feedback about your team or someone you manage lands here.",
           },
           {
             icon: <EyeOff size={14} />,
-            title: "It's anonymous",
+            title: "Feedback is anonymous",
             text: "You won't be able to see who wrote it.",
           },
           {
             icon: <MessageCircle size={14} />,
-            title: "You share it",
+            title: "Share it with them",
             text: "Talk it through with the person or team in your next check-in.",
           },
         ]}

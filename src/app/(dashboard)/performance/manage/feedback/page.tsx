@@ -1,5 +1,3 @@
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 import { requireRole } from "@/lib/auth/helpers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { displayName, formatDate } from "@/lib/utils";
@@ -101,19 +99,13 @@ export default async function FeedbackReviewPage() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-[20px] text-gray-900 dark:text-gray-100">
-            Peer Feedback — HR review
+            Peer feedback queue
           </h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">
             Forward feedback to a manager/department head, or dismiss it. The
             author&apos;s name is shown to you only.
           </p>
         </div>
-        <Link
-          href="/performance/feedback"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
-        >
-          <ArrowLeft size={14} /> Back
-        </Link>
       </div>
 
       <section className="space-y-3">

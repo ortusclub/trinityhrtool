@@ -436,7 +436,7 @@ export const EMAIL_TEMPLATE_DEFAULTS: EmailTemplateDefault[] = [
       `<p><strong>{{author_name}}</strong> submitted peer feedback for your review.</p>`,
       `{{feedback_details_html}}`,
       `<p>{{feedback_message}}</p>`,
-      button("Review in HR Queue", "{{app_url}}/performance/feedback/review"),
+      button("Review in HR Queue", "{{app_url}}/performance/manage/feedback"),
     ].join("\n"),
     variables: "author_name, feedback_details_html, feedback_message",
   },

@@ -54,7 +54,7 @@ export default async function CycleDetailPage({
     c.template_id
       ? supabase
           .from("review_form_templates")
-          .select("id, name, questions")
+          .select("id, name")
           .eq("id", c.template_id)
           .single()
       : Promise.resolve({ data: null }),
@@ -66,7 +66,7 @@ export default async function CycleDetailPage({
       .eq("cycle_id", id),
   ]);
 
-  const t = template as Pick<ReviewFormTemplate, "id" | "name" | "questions"> | null;
+  const t = template as Pick<ReviewFormTemplate, "id" | "name"> | null;
   type RawReview = Pick<Review, "id" | "employee_id" | "status" | "self_submitted_at" | "self_due_date" | "signed_off_at"> & {
     employee:
       | Array<{

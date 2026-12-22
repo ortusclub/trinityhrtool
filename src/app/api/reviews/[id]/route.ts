@@ -3,6 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { ReviewResponses } from "@/types/database";
 import { recomputeReviewStatus } from "@/lib/performance/reviewers";
+import { missingRequired } from "@/lib/performance/template";
+import type { ReviewSection } from "@/types/database";
 import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
 
 type Body = {
@@ -44,7 +46,7 @@ export async function PATCH(
   // on the WRITER's clock (each person gets the whole due date locally).
   const { data: cycle } = await admin
     .from("review_cycles")
-    .select("status, end_date")
+    .select("status, end_date, template_id")
     .eq("id", review.cycle_id)
     .single();
   if (!cycle || cycle.status !== "open") {
@@ -93,6 +95,26 @@ export async function PATCH(
       { error: "The due date for this review has passed. You can request an extension." },
       { status: 409 }
     );
+  }
+
+  // Submitting requires every required question in this writer's sections.
+  if (body.submit && cycle.template_id) {
+    const { data: tpl } = await admin
+      .from("review_form_templates")
+      .select("sections")
+      .eq("id", cycle.template_id)
+      .single();
+    const missing = missingRequired(
+      ((tpl?.sections ?? []) as ReviewSection[]),
+      body.kind,
+      body.responses
+    );
+    if (missing.length > 0) {
+      return NextResponse.json(
+        { error: `Answer the required questions first (${missing.length} left)` },
+        { status: 400 }
+      );
+    }
   }
 
   const now = new Date().toISOString();

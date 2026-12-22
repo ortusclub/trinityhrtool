@@ -2,16 +2,16 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { CalendarClock, Save, Send, Star } from "lucide-react";
+import { CalendarClock, Save, Send } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import type {
+  ReviewAnswerValue,
   ReviewFormTemplate,
   ReviewQuestion,
   ReviewResponses,
   ReviewStatus,
 } from "@/types/database";
-
-type Response = { rating: number | null; comment: string };
+import { AUDIENCE_LABEL, missingRequired, sectionsFor } from "@/lib/performance/template";
 
 /** A submitted set of answers shown for reference (self review or a reviewer). */
 export type ResponseBlock = { label: string; responses: ReviewResponses };
@@ -38,6 +38,7 @@ export function ReviewForm({
   mode,
   mine,
   myLabel,
+  writerRole,
   reference,
   cycleName,
   cycleScope,
@@ -54,6 +55,8 @@ export function ReviewForm({
   /** The viewer's own answers (draft or submitted), if they write on this review. */
   mine: ReviewResponses | null;
   myLabel: string;
+  /** Which part the viewer writes on this review, if any. */
+  writerRole: "self" | "reviewer" | null;
   reference: ResponseBlock[];
   cycleName: string;
   cycleScope: string | null;
@@ -96,20 +99,35 @@ export function ReviewForm({
   };
   const pendingRequest = lastRequest?.status === "pending";
 
-  const questions = template.questions.filter((q) =>
+  // Sections this viewer sees: the ones they answer when writing, all of
+  // them when reading.
+  const sections =
     mode === "self"
-      ? q.roles.includes("self")
+      ? sectionsFor(template.sections ?? [], "self")
       : mode === "reviewer"
-        ? q.roles.includes("manager")
-        : true
-  );
+        ? sectionsFor(template.sections ?? [], "reviewer")
+        : (template.sections ?? []);
+  const iAnswer = (audience: "self" | "reviewer" | "both") =>
+    writerRole !== null && (audience === "both" || audience === writerRole);
 
-  const setRating = (qid: string, rating: number) =>
-    setDraft({ ...draft, [qid]: { rating, comment: draft[qid]?.comment ?? "" } });
+  const setValue = (qid: string, value: ReviewAnswerValue) =>
+    setDraft((d) => ({ ...d, [qid]: { ...d[qid], value } }));
   const setComment = (qid: string, comment: string) =>
-    setDraft({ ...draft, [qid]: { rating: draft[qid]?.rating ?? null, comment } });
+    setDraft((d) => ({ ...d, [qid]: { value: d[qid]?.value ?? null, comment } }));
 
   const save = async (submit: boolean) => {
+    if (submit && mode !== "view") {
+      const missing = missingRequired(template.sections ?? [], mode, draft);
+      if (missing.length > 0) {
+        setError(
+          `Finish the required answers and comments first: ${missing
+            .map((q) => `"${q.text}"`)
+            .join(", ")}`
+        );
+        return;
+      }
+      if (!confirm("Submit this review? It locks once everyone has submitted.")) return;
+    }
     setBusy(true);
     setError(null);
     const res = await fetch(`/api/reviews/${reviewId}`, {
@@ -230,20 +248,82 @@ export function ReviewForm({
         <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>
       )}
 
-      <div className="space-y-5">
-        {questions.map((q) => (
-          <QuestionRow
-            key={q.id}
-            question={q}
-            editing={editing}
-            myLabel={myLabel}
-            myAnswer={editing ? draft[q.id] : mine?.[q.id]}
-            reference={reference
-              .map((b) => ({ label: b.label, answer: b.responses[q.id] }))
-              .filter((b): b is { label: string; answer: Response } => !!b.answer)}
-            onRating={(r) => setRating(q.id, r)}
-            onComment={(c) => setComment(q.id, c)}
-          />
+      <div className="space-y-6">
+        {sections.map((sec) => (
+          <section key={sec.id} className="space-y-3">
+            <div className="border-l-4 border-blue-600 pl-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-gray-900">{sec.title}</h3>
+                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                  {AUDIENCE_LABEL[sec.audience]}
+                </span>
+              </div>
+              {sec.description && (
+                <p className="mt-0.5 whitespace-pre-wrap text-xs text-gray-600">{sec.description}</p>
+              )}
+            </div>
+            {sec.questions.map((q) => {
+              const others = reference
+                .map((b) => ({
+                  label: b.label,
+                  value: b.responses[q.id]?.value,
+                  comment: b.responses[q.id]?.comment,
+                }))
+                .filter((b) => (b.value !== undefined && b.value !== null) || !!b.comment);
+              const myValue = editing ? draft[q.id]?.value : mine?.[q.id]?.value;
+              const myComment = editing ? draft[q.id]?.comment : mine?.[q.id]?.comment;
+              return (
+                <div key={q.id} className="rounded-lg border border-gray-200 p-4">
+                  <p className="text-sm font-medium text-gray-900">
+                    {q.text}
+                    {q.required && editing && <span className="ml-0.5 text-red-500">*</span>}
+                  </p>
+                  {q.description && (
+                    <p className="mt-0.5 whitespace-pre-wrap text-xs text-gray-500">{q.description}</p>
+                  )}
+
+                  {others.map((b) => (
+                    <div key={b.label} className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
+                      <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
+                        {b.label}
+                      </p>
+                      <AnswerDisplay q={q} value={b.value ?? null} />
+                      {b.comment && <CommentText text={b.comment} />}
+                    </div>
+                  ))}
+
+                  {editing ? (
+                    <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
+                      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                        {myLabel}
+                      </p>
+                      <AnswerInput q={q} value={myValue ?? null} onChange={(v) => setValue(q.id, v)} />
+                      {q.allowComment && (
+                        <textarea
+                          value={myComment ?? ""}
+                          onChange={(e) => setComment(q.id, e.target.value)}
+                          rows={2}
+                          placeholder={q.commentRequired ? "Comment (required)" : "Comment (optional)"}
+                          className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+                        />
+                      )}
+                    </div>
+                  ) : (
+                    iAnswer(sec.audience) &&
+                    ((myValue !== undefined && myValue !== null) || !!myComment) && (
+                      <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
+                        <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                          {myLabel}
+                        </p>
+                        <AnswerDisplay q={q} value={myValue ?? null} />
+                        {myComment && <CommentText text={myComment} />}
+                      </div>
+                    )
+                  )}
+                </div>
+              );
+            })}
+          </section>
         ))}
       </div>
 
@@ -259,10 +339,7 @@ export function ReviewForm({
           </button>
           <button
             type="button"
-            onClick={() => {
-              if (!confirm("Submit this review? It locks once everyone has submitted.")) return;
-              save(true);
-            }}
+            onClick={() => save(true)}
             disabled={busy}
             className="flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
           >
@@ -274,95 +351,187 @@ export function ReviewForm({
   );
 }
 
-function QuestionRow({
-  question,
-  editing,
-  myLabel,
-  myAnswer,
-  reference,
-  onRating,
-  onComment,
-}: {
-  question: ReviewQuestion;
-  editing: boolean;
-  myLabel: string;
-  myAnswer: Response | undefined;
-  reference: { label: string; answer: Response }[];
-  onRating: (r: number) => void;
-  onComment: (c: string) => void;
-}) {
-  return (
-    <div className="rounded-lg border border-gray-200 p-4">
-      <p className="text-sm font-medium text-gray-900">{question.text}</p>
-
-      {reference.map((b) => (
-        <div key={b.label} className="mt-3 rounded-lg border border-gray-100 bg-gray-50 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-500">
-            {b.label}
-          </p>
-          <Stars rating={b.answer.rating ?? 0} readonly />
-          {b.answer.comment && (
-            <p className="mt-1 text-xs italic text-gray-700">{b.answer.comment}</p>
-          )}
-        </div>
-      ))}
-
-      {editing ? (
-        <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-            {myLabel}
-          </p>
-          <Stars rating={myAnswer?.rating ?? 0} onChange={onRating} />
-          <textarea
-            value={myAnswer?.comment ?? ""}
-            onChange={(e) => onComment(e.target.value)}
-            rows={3}
-            placeholder="Comment…"
-            className="mt-2 w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
-          />
-        </div>
-      ) : (
-        myAnswer && (
-          <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/40 p-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-              {myLabel}
-            </p>
-            <Stars rating={myAnswer.rating ?? 0} readonly />
-            {myAnswer.comment && (
-              <p className="mt-1 text-xs italic text-gray-700">{myAnswer.comment}</p>
-            )}
-          </div>
-        )
-      )}
-    </div>
-  );
-}
-
-function Stars({
-  rating,
-  readonly,
+/** Input for one question, by type. */
+function AnswerInput({
+  q,
+  value,
   onChange,
 }: {
-  rating: number;
-  readonly?: boolean;
-  onChange?: (r: number) => void;
+  q: ReviewQuestion;
+  value: ReviewAnswerValue;
+  onChange: (v: ReviewAnswerValue) => void;
 }) {
+  switch (q.type) {
+    case "single_choice":
+      return (
+        <div className="space-y-1.5">
+          {(q.options ?? []).map((o) => (
+            <label key={o} className="flex cursor-pointer items-center gap-2 text-sm text-gray-800">
+              <input
+                type="radio"
+                checked={value === o}
+                onChange={() => onChange(o)}
+                className="h-4 w-4 border-gray-300 text-blue-600"
+              />
+              {o}
+            </label>
+          ))}
+        </div>
+      );
+    case "multiple_choice": {
+      const picked = Array.isArray(value) ? value : [];
+      return (
+        <div className="space-y-1.5">
+          {(q.options ?? []).map((o) => (
+            <label key={o} className="flex cursor-pointer items-center gap-2 text-sm text-gray-800">
+              <input
+                type="checkbox"
+                checked={picked.includes(o)}
+                onChange={() =>
+                  onChange(picked.includes(o) ? picked.filter((x) => x !== o) : [...picked, o])
+                }
+                className="h-4 w-4 rounded border-gray-300 text-blue-600"
+              />
+              {o}
+            </label>
+          ))}
+        </div>
+      );
+    }
+    case "short_text":
+      return (
+        <input
+          value={typeof value === "string" ? value : ""}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+          placeholder="Your answer"
+        />
+      );
+    case "long_text":
+      return (
+        <textarea
+          value={typeof value === "string" ? value : ""}
+          onChange={(e) => onChange(e.target.value)}
+          rows={4}
+          className="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm"
+          placeholder="Your answer"
+        />
+      );
+    case "likert": {
+      const labels = q.labels ?? [];
+      return (
+        <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${labels.length}, minmax(0, 1fr))` }}>
+          {labels.map((l, i) => (
+            <button
+              key={i}
+              type="button"
+              onClick={() => onChange(i + 1)}
+              className={`rounded-lg border px-1.5 py-2 text-center text-xs font-medium transition-colors ${
+                value === i + 1
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : "border-gray-300 bg-white text-gray-700 hover:border-blue-300"
+              }`}
+            >
+              {l}
+            </button>
+          ))}
+        </div>
+      );
+    }
+    case "rating": {
+      // Linear scale set by the template creator (min 0/1 to max ≤ 10), with
+      // optional end labels, like Google Forms.
+      const min = q.min ?? 1;
+      const max = q.max ?? 5;
+      const points = Array.from({ length: max - min + 1 }, (_, k) => min + k);
+      if (points.length > 11) {
+        return (
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            {q.minLabel && <span className="text-xs text-gray-500">{q.minLabel}</span>}
+            <input
+              type="number"
+              min={min}
+              max={max}
+              value={typeof value === "number" ? value : ""}
+              onChange={(e) => {
+                if (e.target.value === "") return onChange(null);
+                const n = Math.round(Number(e.target.value));
+                onChange(Math.min(max, Math.max(min, n)));
+              }}
+              className="w-24 rounded-lg border border-gray-300 px-3 py-1.5"
+            />
+            <span className="text-xs text-gray-500">
+              {min}–{max}
+            </span>
+            {q.maxLabel && <span className="text-xs text-gray-500">{q.maxLabel}</span>}
+          </div>
+        );
+      }
+      return (
+        <div className="flex flex-wrap items-center gap-2">
+          {q.minLabel && <span className="text-xs text-gray-500">{q.minLabel}</span>}
+          <div className="flex flex-wrap gap-1">
+            {points.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onChange(n)}
+                className={`h-9 min-w-9 rounded-lg border px-2 text-sm font-medium ${
+                  value === n
+                    ? "border-blue-600 bg-blue-600 text-white"
+                    : "border-gray-300 bg-white text-gray-700 hover:border-blue-300"
+                }`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          {q.maxLabel && <span className="text-xs text-gray-500">{q.maxLabel}</span>}
+        </div>
+      );
+    }
+  }
+}
+
+/** Read-only rendering of an answer, by type. */
+function AnswerDisplay({ q, value }: { q: ReviewQuestion; value: ReviewAnswerValue }) {
+  if (value === null || value === undefined || (Array.isArray(value) && value.length === 0)) {
+    return <p className="text-xs italic text-gray-400">No answer</p>;
+  }
+  if (q.type === "likert" && typeof value === "number") {
+    const labels = q.labels ?? [];
+    return (
+      <p className="text-sm text-gray-800">
+        {labels[value - 1] ?? value}{" "}
+        <span className="text-xs text-gray-400">
+          ({value} of {labels.length})
+        </span>
+      </p>
+    );
+  }
+  if (q.type === "rating" && typeof value === "number") {
+    const min = q.min ?? 1;
+    const max = q.max ?? 5;
+    const label = value === min ? q.minLabel : value === max ? q.maxLabel : undefined;
+    return (
+      <p className="text-sm font-medium text-gray-800">
+        {value}{" "}
+        <span className="text-xs font-normal text-gray-400">
+          on a {min}–{max} scale{label ? ` · ${label}` : ""}
+        </span>
+      </p>
+    );
+  }
+  if (Array.isArray(value)) {
+    return <p className="text-sm text-gray-800">{value.join(", ")}</p>;
+  }
+  return <p className="whitespace-pre-wrap text-sm text-gray-800">{String(value)}</p>;
+}
+
+function CommentText({ text }: { text: string }) {
   return (
-    <div className="mt-1 flex gap-0.5">
-      {[1, 2, 3, 4, 5].map((n) => (
-        <button
-          key={n}
-          type="button"
-          disabled={readonly}
-          onClick={() => onChange?.(n)}
-          className={`p-0.5 ${readonly ? "cursor-default" : "cursor-pointer"}`}
-        >
-          <Star
-            size={18}
-            className={n <= rating ? "fill-amber-400 text-amber-400" : "text-gray-300"}
-          />
-        </button>
-      ))}
-    </div>
+    <p className="mt-1.5 whitespace-pre-wrap border-l-2 border-gray-300 pl-2 text-xs italic text-gray-700">
+      {text}
+    </p>
   );
 }

@@ -212,6 +212,7 @@ export default async function TeamMemberPerformanceTab({
         pastDue,
         mine: isOwnProfile ? r.self_responses : (mineRow?.responses ?? null),
         myLabel: isOwnProfile ? "Your self review" : "Your review",
+        writerRole: (isOwnProfile ? "self" : mineRow ? "reviewer" : null) as "self" | "reviewer" | null,
         reference,
         myDue,
         extended: !!myExtension,
@@ -240,6 +241,7 @@ export default async function TeamMemberPerformanceTab({
             mode={block.mode}
             mine={block.mine}
             myLabel={block.myLabel}
+            writerRole={block.writerRole}
             reference={block.reference}
             cycleName={block.cycle.name}
             cycleScope={reviewScopeLabel(block.cycle.scope, user.hire_date, block.cycle.start_date)}

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { validateSections } from "@/lib/performance/template";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -26,20 +27,19 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: auth.error }, { status: auth.status });
   }
   const body = await request.json().catch(() => ({}));
-  const { name, description, questions } = body;
-  if (!name || !Array.isArray(questions)) {
-    return NextResponse.json(
-      { error: "name and questions are required" },
-      { status: 400 }
-    );
+  const { name, description } = body;
+  if (!name?.trim()) {
+    return NextResponse.json({ error: "Give the template a name" }, { status: 400 });
   }
+  const checked = validateSections(body.sections);
+  if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
   const admin = createAdminClient();
   const { data, error } = await admin
     .from("review_form_templates")
     .insert({
-      name,
-      description: description ?? null,
-      questions,
+      name: name.trim(),
+      description: description?.trim() || null,
+      sections: checked.sections,
       created_by: auth.authUser.id,
     })
     .select("*")

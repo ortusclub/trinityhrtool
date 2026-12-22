@@ -672,19 +672,55 @@ export interface PendingChangeWithRequester extends PendingChange {
 
 // ─── Performance ──────────────────────────────────────────────────────────
 
-export type ReviewQuestionRole = "self" | "manager";
+/**
+ * Review templates are Google-Forms-style: sections, each answered by one
+ * persona, holding typed questions. Stored in review_form_templates.sections.
+ */
+export type ReviewAudience = "self" | "reviewer" | "both";
+
+export type ReviewQuestionType =
+  | "single_choice"
+  | "multiple_choice"
+  | "short_text"
+  | "long_text"
+  | "likert"
+  | "rating";
 
 export interface ReviewQuestion {
   id: string;
   text: string;
-  roles: ReviewQuestionRole[];
+  description?: string;
+  type: ReviewQuestionType;
+  required: boolean;
+  /** Show a comment box under the answer. */
+  allowComment?: boolean;
+  /** When allowComment: the comment must be filled in before submitting. */
+  commentRequired?: boolean;
+  /** single_choice / multiple_choice */
+  options?: string[];
+  /** likert: one label per point, low → high (e.g. Strongly disagree … Strongly agree) */
+  labels?: string[];
+  /** rating: scale bounds typed by the template creator (whole numbers, 0–100) */
+  min?: number;
+  max?: number;
+  /** rating: optional labels for the two ends, e.g. "Poor" / "Excellent" */
+  minLabel?: string;
+  maxLabel?: string;
+}
+
+export interface ReviewSection {
+  id: string;
+  title: string;
+  description?: string;
+  audience: ReviewAudience;
+  questions: ReviewQuestion[];
 }
 
 export interface ReviewFormTemplate {
   id: string;
   name: string;
   description: string | null;
-  questions: ReviewQuestion[];
+  sections: ReviewSection[];
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -706,10 +742,14 @@ export interface ReviewCycle {
   updated_at: string;
 }
 
-export type ReviewResponses = Record<
-  string,
-  { rating: number | null; comment: string }
->;
+/**
+ * Answers keyed by question id. value by type:
+ *   single_choice / short_text / long_text → string
+ *   multiple_choice → string[]
+ *   likert → 1-based point index · rating → min..max
+ */
+export type ReviewAnswerValue = string | string[] | number | null;
+export type ReviewResponses = Record<string, { value: ReviewAnswerValue; comment?: string }>;
 
 export type ReviewStatus =
   | "not_started"

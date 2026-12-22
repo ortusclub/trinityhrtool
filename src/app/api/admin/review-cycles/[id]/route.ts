@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyCycleOpened, notifyResults } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -69,12 +70,27 @@ export async function PATCH(
   if (end < start) {
     return NextResponse.json({ error: "The due date can't be before the open date" }, { status: 400 });
   }
+  // Closing releases every result not already visible: note who, to email them.
+  const closing = current.status === "open" && patch.status === "closed";
+  const newlyVisible: string[] = [];
+  if (closing) {
+    const { data: rs } = await admin
+      .from("reviews")
+      .select("id, status, released_at, self_submitted_at")
+      .eq("cycle_id", id);
+    for (const r of rs ?? []) {
+      if (r.status !== "signed_off" && !(r.released_at && r.self_submitted_at)) newlyVisible.push(r.id);
+    }
+  }
   patch.updated_at = new Date().toISOString();
   const { error } = await admin
     .from("review_cycles")
     .update(patch)
     .eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  if (current.status === "draft" && patch.status === "open") await notifyCycleOpened(admin, id);
+  if (closing) await notifyResults(admin, newlyVisible.map((reviewId) => ({ reviewId, ready: false })));
   return NextResponse.json({ ok: true });
 }
 

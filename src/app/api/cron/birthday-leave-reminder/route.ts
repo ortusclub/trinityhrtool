@@ -49,9 +49,10 @@ export async function GET(request: Request) {
   const todayMonth = parseInt(formatInTimeZone(now, MANILA_TZ, "MM"), 10);
   const todayYear = parseInt(formatInTimeZone(now, MANILA_TZ, "yyyy"), 10);
 
-  // Only fire on the 25th. A stray trigger on any other day no-ops.
-  if (todayDay !== 25) {
-    return NextResponse.json({ sent: 0, message: "not the 25th" });
+  // Fires on the 25th; the 26th-28th runs retry anyone a failed send missed
+  // (e.g. the Resend outage on 2026-11-25). Other days no-op.
+  if (todayDay < 25 || todayDay > 28) {
+    return NextResponse.json({ sent: 0, message: "only runs on the 25th-28th" });
   }
 
   // The target ("birth") month is next month.
@@ -62,6 +63,8 @@ export async function GET(request: Request) {
     targetYear += 1;
   }
   const targetTag = `${targetYear}-${String(targetMonth).padStart(2, "0")}`;
+  // Who has already been reminded for this month (JSON array of user ids).
+  const SENT_KEY = `birthday_leave_reminder_sent:${targetTag}`;
   const firstDay = new Date(targetYear, targetMonth - 1, 1);
   const lastDay = endOfMonth(firstDay);
   const birthMonthName = format(firstDay, "MMMM");
@@ -73,7 +76,7 @@ export async function GET(request: Request) {
     const { data: settings } = await supabase
       .from("system_settings")
       .select("key, value")
-      .in("key", ["birthday_leave_reminder_emails_enabled", MARKER_KEY]);
+      .in("key", ["birthday_leave_reminder_emails_enabled", MARKER_KEY, SENT_KEY]);
     const settingMap = new Map((settings ?? []).map((s) => [s.key, s.value]));
     const enabled =
       settingMap.get("birthday_leave_reminder_emails_enabled") === "true";
@@ -124,8 +127,18 @@ export async function GET(request: Request) {
 
     let sent = 0;
     const errors: string[] = [];
+    const alreadySent = new Set<string>(
+      (() => {
+        try {
+          return JSON.parse(settingMap.get(SENT_KEY) ?? "[]") as string[];
+        } catch {
+          return [];
+        }
+      })()
+    );
 
     for (const user of candidates) {
+      if (alreadySent.has(user.id)) continue;
       // Tenure rule — identical to grant-birthday-credits.
       const sixMoMark = addMonths(parseISO(user.hire_date!), 6);
       const days = sixMoMark <= lastDay ? 1 : 0.5;
@@ -143,14 +156,23 @@ export async function GET(request: Request) {
       // Never CC someone their own reminder.
       const cc = ccBase.filter((e) => e !== user.email);
       const result = await sendEmail({ to: user.email, cc, subject, html });
-      if (result.success) sent++;
-      else errors.push(`${user.email}: ${result.error}`);
+      if (result.success) {
+        sent++;
+        alreadySent.add(user.id);
+      } else errors.push(`${user.email}: ${result.error}`);
     }
 
-    // Mark this target month done so a re-trigger won't double-send.
+    // Remember who got it, so a retry run only sends to the rest.
     await supabase
       .from("system_settings")
-      .upsert({ key: MARKER_KEY, value: targetTag }, { onConflict: "key" });
+      .upsert({ key: SENT_KEY, value: JSON.stringify(Array.from(alreadySent)) }, { onConflict: "key" });
+    // Only mark the month done once everyone has it; otherwise the next
+    // day's run (up to the 28th) retries the failures.
+    if (errors.length === 0) {
+      await supabase
+        .from("system_settings")
+        .upsert({ key: MARKER_KEY, value: targetTag }, { onConflict: "key" });
+    }
 
     return NextResponse.json({
       success: true,

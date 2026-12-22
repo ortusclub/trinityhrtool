@@ -8,9 +8,12 @@ import type { ReviewCycleStatus } from "@/types/database";
 export function CycleStatusControls({
   cycleId,
   status,
+  stillWriting = [],
 }: {
   cycleId: string;
   status: ReviewCycleStatus;
+  /** People who can still write right now (before their deadline or on an extension). */
+  stillWriting?: string[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -48,7 +51,15 @@ export function CycleStatusControls({
       {status === "open" && (
         <button
           type="button"
-          onClick={() => setStatus("closed")}
+          onClick={() => {
+            const msg =
+              stillWriting.length > 0
+                ? `${stillWriting.length} ${
+                    stillWriting.length === 1 ? "person can" : "people can"
+                  } still write:\n\n${stillWriting.map((w) => `• ${w}`).join("\n")}\n\nClosing now locks them out and releases every score. Close anyway?`
+                : "Close this cycle? Nobody can write anymore, and every score is released.";
+            if (confirm(msg)) setStatus("closed");
+          }}
           disabled={busy}
           className="flex items-center gap-1 rounded-lg bg-gray-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
         >

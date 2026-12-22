@@ -769,6 +769,9 @@ export interface Review {
   manager_reviewer_id: string | null;
   /** Extension for the self review; null = the cycle's due date. */
   self_due_date: string | null;
+  /** HR released the reviewer scores early; locks the reviewers' side. */
+  released_at: string | null;
+  released_by: string | null;
   status: ReviewStatus;
   created_at: string;
   updated_at: string;

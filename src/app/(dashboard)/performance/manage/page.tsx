@@ -4,6 +4,7 @@ import Link from "next/link";
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import { CycleList, type CycleRow } from "@/components/admin/cycle-list";
 import type { ReviewCycle } from "@/types/database";
+import { cycleStage, participantTimezones } from "@/lib/performance/stage";
 
 export default async function ManageCyclesPage() {
   await requirePerformanceManager();
@@ -27,10 +28,14 @@ export default async function ManageCyclesPage() {
     counts.set(r.cycle_id, c);
   }
 
+  // Locked = open but past the due date for everyone; only open cycles need timezones.
+  const openIds = ((cycles ?? []) as ReviewCycle[]).filter((c) => c.status === "open").map((c) => c.id);
+  const tzByCycle = await participantTimezones(supabase, openIds);
+
   const rows: CycleRow[] = ((cycles ?? []) as ReviewCycle[]).map((c) => ({
     id: c.id,
     name: c.name,
-    status: c.status,
+    stage: cycleStage(c, tzByCycle.get(c.id) ?? []),
     scope: c.scope,
     start_date: c.start_date,
     end_date: c.end_date,

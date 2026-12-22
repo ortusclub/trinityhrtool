@@ -1,4 +1,4 @@
-import { fromZonedTime } from "date-fns-tz";
+import { formatInTimeZone, fromZonedTime } from "date-fns-tz";
 
 /**
  * Review cycles have one due date (review_cycles.end_date). Each person gets
@@ -29,4 +29,9 @@ export function effectiveDueDate(
   extendedTo: string | null | undefined
 ): string {
   return extendedTo || cycleDueDate;
+}
+
+/** Today's date (YYYY-MM-DD) on a person's own clock. */
+export function todayIn(timezone: string | null | undefined, now: Date = new Date()): string {
+  return formatInTimeZone(now, timezone || "Asia/Manila", "yyyy-MM-dd");
 }

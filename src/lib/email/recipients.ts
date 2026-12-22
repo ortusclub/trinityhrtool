@@ -11,10 +11,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * `resolveEffectiveRecipients`.
  */
 
-export const NOTIFY_ROLES = ["hr_admin", "super_admin"] as const;
+export const NOTIFY_ROLES = ["hr_support", "hr_admin", "super_admin"] as const;
 export type NotifyRole = (typeof NOTIFY_ROLES)[number];
 
 export const NOTIFY_ROLE_LABELS: Record<NotifyRole, string> = {
+  hr_support: "HR Support",
   hr_admin: "HR Admins",
   super_admin: "Super Admins",
 };
@@ -25,6 +26,8 @@ export const RECIPIENT_CONFIGURABLE_TYPES = [
   "holiday_import_reminder",
   "incident_submitted",
   "p2p_feedback_submitted",
+  "review_extension_requested",
+  "review_overdue_digest",
   "document_request_hr_notification",
   "forgot_password_alert",
   // Celebration CC lists (the celebrant is always the To; their manager is
@@ -63,6 +66,9 @@ export const DEFAULT_RECIPIENTS: Record<string, RecipientConfig> = {
     roles: [],
     emails: ["brad.u@ortusclub.com", "jamie@ortusclub.com", "dfoz@ortusclub.com"],
   },
+  // Performance → Manage is open to hr_support as well as hr_admin.
+  review_extension_requested: { roles: ["hr_support", "hr_admin"], emails: [] },
+  review_overdue_digest: { roles: ["hr_support", "hr_admin"], emails: [] },
   document_request_hr_notification: {
     roles: ["hr_admin", "super_admin"],
     emails: [],

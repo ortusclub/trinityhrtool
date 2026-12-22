@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ReviewStatus } from "@/types/database";
+import { notifyResults } from "@/lib/performance/notify";
 
 /**
  * A review's status follows its parts: the self review, and every assigned
@@ -20,7 +21,7 @@ export async function recomputeReviewStatus(
   const [{ data: review }, { data: reviewers }] = await Promise.all([
     admin
       .from("reviews")
-      .select("self_submitted_at, signed_off_at")
+      .select("status, self_submitted_at, signed_off_at, released_at, cycle:review_cycles(status)")
       .eq("id", reviewId)
       .single(),
     admin
@@ -52,6 +53,19 @@ export async function recomputeReviewStatus(
       updated_at: new Date().toISOString(),
     })
     .eq("id", reviewId);
+
+  // Just finished (and not already visible via an early release): the
+  // reviewee can now see their results. A closed cycle already showed them.
+  const cyc = review?.cycle as unknown as { status: string } | { status: string }[] | null;
+  const cycleStatus = Array.isArray(cyc) ? cyc[0]?.status : cyc?.status;
+  if (
+    status === "signed_off" &&
+    review?.status !== "signed_off" &&
+    !review?.released_at &&
+    cycleStatus === "open"
+  ) {
+    await notifyResults(admin, [{ reviewId, ready: false }]);
+  }
 
   return status;
 }

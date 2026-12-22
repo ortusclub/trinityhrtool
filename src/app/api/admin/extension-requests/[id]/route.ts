@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyExtensionDecided } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -51,6 +52,12 @@ export async function PATCH(
       .from("review_extension_requests")
       .update({ status: "declined", decided_by: authUser.id, decided_at: now })
       .eq("id", id);
+    await notifyExtensionDecided(admin, {
+      reviewId: req.review_id,
+      writerId: req.requester_id,
+      part: req.part,
+      approvedUntil: null,
+    });
     return NextResponse.json({ ok: true });
   }
   if (body.action !== "approve") {
@@ -60,6 +67,27 @@ export async function PATCH(
   const until = body.until || req.requested_until;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
     return NextResponse.json({ error: "Invalid date" }, { status: 400 });
+  }
+
+  const { data: rv } = await admin
+    .from("reviews")
+    .select("released_at, cycle:review_cycles(status)")
+    .eq("id", req.review_id)
+    .single();
+  const cyc = rv?.cycle as unknown as { status: string } | { status: string }[] | null;
+  if ((Array.isArray(cyc) ? cyc[0]?.status : cyc?.status) === "closed") {
+    return NextResponse.json(
+      { error: "This cycle is closed, so an extension wouldn't unlock anything. Reopen the cycle first." },
+      { status: 409 }
+    );
+  }
+  if (req.part === "reviewer") {
+    if (rv?.released_at) {
+      return NextResponse.json(
+        { error: "This review's scores were released, so reviewers can't write anymore." },
+        { status: 409 }
+      );
+    }
   }
 
   const { error: setErr } =
@@ -76,5 +104,11 @@ export async function PATCH(
     .from("review_extension_requests")
     .update({ status: "approved", approved_until: until, decided_by: authUser.id, decided_at: now })
     .eq("id", id);
+  await notifyExtensionDecided(admin, {
+    reviewId: req.review_id,
+    writerId: req.requester_id,
+    part: req.part,
+    approvedUntil: until,
+  });
   return NextResponse.json({ ok: true });
 }

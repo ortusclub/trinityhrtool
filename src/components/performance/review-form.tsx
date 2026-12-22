@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Save, Send } from "lucide-react";
-import { format, parseISO } from "date-fns";
+import { addDays, format, parseISO } from "date-fns";
 import type {
   ReviewAnswerValue,
   ReviewFormTemplate,
@@ -44,6 +44,7 @@ export function ReviewForm({
   cycleScope,
   cycleDue,
   pastDue,
+  cycleClosed = false,
   extended,
   canRequestExtension,
   lastRequest,
@@ -63,6 +64,8 @@ export function ReviewForm({
   /** The viewer's own due date (their extension, or the cycle's). */
   cycleDue: string;
   pastDue: boolean;
+  /** HR closed the cycle: finished for everyone, extensions included. */
+  cycleClosed?: boolean;
   extended: boolean;
   canRequestExtension: boolean;
   lastRequest: null | {
@@ -73,9 +76,74 @@ export function ReviewForm({
 }) {
   const router = useRouter();
   const [draft, setDraft] = useState<ReviewResponses>(() => ({ ...(mine ?? {}) }));
+  // What's on the server, to spot unsaved edits.
+  const [savedJson, setSavedJson] = useState(() => JSON.stringify(mine ?? {}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const editing = mode !== "view";
+  const dirty = editing && JSON.stringify(draft) !== savedJson;
+
+  // Warn before leaving with unsaved answers: closing/reloading the tab
+  // (beforeunload) and clicking any in-app link (Next links don't unload).
+  useEffect(() => {
+    if (!dirty) return;
+    const message = "You have unsaved changes in your review. Leave without saving?";
+    const onUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onClick = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const a = (e.target as HTMLElement | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+      if (!a || a.target === "_blank") return;
+      const url = new URL(a.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+      if (url.pathname === window.location.pathname && url.search === window.location.search) return;
+      if (!confirm(message)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [dirty]);
+
+  // The browser Back button can't be cancelled directly, so while there are
+  // unsaved changes we keep one extra history entry for this same page on
+  // top. Back pops that entry (staying here) and asks; "Cancel" puts the
+  // entry back, "OK" goes back for real. Once saved, the extra entry is
+  // removed so Back behaves normally again.
+  const guardOn = useRef(false);
+  useEffect(() => {
+    if (!dirty) {
+      if (guardOn.current) {
+        guardOn.current = false;
+        window.history.back(); // drop the extra entry; same URL, so no navigation
+      }
+      return;
+    }
+    const message = "You have unsaved changes in your review. Leave without saving?";
+    if (!guardOn.current) {
+      window.history.pushState(window.history.state, "", window.location.href);
+      guardOn.current = true;
+    }
+    const onPop = () => {
+      guardOn.current = false;
+      if (confirm(message)) {
+        window.removeEventListener("popstate", onPop);
+        window.history.back();
+      } else {
+        window.history.pushState(window.history.state, "", window.location.href);
+        guardOn.current = true;
+      }
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [dirty]);
   const [asking, setAsking] = useState(false);
   const [askUntil, setAskUntil] = useState("");
   const [askReason, setAskReason] = useState("");
@@ -126,7 +194,7 @@ export function ReviewForm({
         );
         return;
       }
-      if (!confirm("Submit this review? It locks once everyone has submitted.")) return;
+      if (!confirm("Submit this review? You won't be able to change your answers after this.")) return;
     }
     setBusy(true);
     setError(null);
@@ -141,6 +209,7 @@ export function ReviewForm({
       setError(data.error ?? "Save failed");
       return;
     }
+    setSavedJson(JSON.stringify(draft));
     router.refresh();
   };
 
@@ -158,8 +227,10 @@ export function ReviewForm({
           </p>
           <p className="mt-0.5 text-xs text-gray-400">
             {cycleScope && <>{cycleScope} · </>}
-            {pastDue ? (
+            {cycleClosed ? (
               <>Closed · was due {format(parseISO(cycleDue), "MMM d, yyyy")}</>
+            ) : pastDue ? (
+              <>Locked · was due {format(parseISO(cycleDue), "MMM d, yyyy")}</>
             ) : (
               <>
                 {extended ? "Extended to" : "Due"} {format(parseISO(cycleDue), "MMM d, yyyy")}, by
@@ -204,7 +275,7 @@ export function ReviewForm({
                 <input
                   type="date"
                   value={askUntil}
-                  min={cycleDue}
+                  min={[format(addDays(parseISO(cycleDue), 1), "yyyy-MM-dd"), format(new Date(), "yyyy-MM-dd")].sort()[1]}
                   onChange={(e) => setAskUntil(e.target.value)}
                   className="mt-1 block rounded border border-gray-300 px-2 py-1 text-xs"
                 />
@@ -345,6 +416,9 @@ export function ReviewForm({
           >
             <Send size={12} /> Submit
           </button>
+          {dirty && (
+            <span className="self-center text-xs text-amber-700">Unsaved changes</span>
+          )}
         </div>
       )}
     </div>

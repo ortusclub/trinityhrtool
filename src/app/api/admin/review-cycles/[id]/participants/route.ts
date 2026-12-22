@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyTasksAssigned } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -88,6 +89,9 @@ export async function POST(
     .map((r) => ({ ...r, role: "primary" }));
   if (reviewerRows.length > 0) {
     await admin.from("review_reviewers").insert(reviewerRows);
+  }
+  if (loaded.cycle.status === "open") {
+    await notifyTasksAssigned(admin, (reviews ?? []).map((r) => r.id));
   }
   return NextResponse.json({ ok: true, added: toAdd.length });
 }

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
+import { notifyExtensionRequested } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { effectiveDueDate } from "@/lib/performance/deadline";
+import { effectiveDueDate, todayIn } from "@/lib/performance/deadline";
 
 /**
  * POST { requested_until: "YYYY-MM-DD", reason?: string }
@@ -23,7 +24,7 @@ export async function POST(
   const admin = createAdminClient();
   const { data: review } = await admin
     .from("reviews")
-    .select("id, cycle_id, employee_id, status, self_due_date, self_submitted_at")
+    .select("id, cycle_id, employee_id, status, self_due_date, self_submitted_at, released_at")
     .eq("id", id)
     .single();
   if (!review) return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -54,6 +55,12 @@ export async function POST(
       .eq("reviewer_id", authUser.id)
       .maybeSingle();
     if (!row) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (review.released_at) {
+      return NextResponse.json(
+        { error: "HR has released this review, so the reviewer scores are final." },
+        { status: 409 }
+      );
+    }
     if (row.submitted_at) {
       return NextResponse.json({ error: "You've already submitted your review" }, { status: 409 });
     }
@@ -68,6 +75,19 @@ export async function POST(
   const until = body.requested_until ?? "";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(until)) {
     return NextResponse.json({ error: "Pick the date you need until" }, { status: 400 });
+  }
+  // No dates already over on the requester's own clock: approving one would
+  // unlock nothing.
+  const { data: me } = await admin
+    .from("users")
+    .select("timezone")
+    .eq("id", authUser.id)
+    .single();
+  if (until < todayIn(me?.timezone)) {
+    return NextResponse.json(
+      { error: "Pick today or a later date" },
+      { status: 400 }
+    );
   }
   if (until <= currentDue) {
     return NextResponse.json(
@@ -90,5 +110,12 @@ export async function POST(
       { status: pending ? 409 : 500 }
     );
   }
+  await notifyExtensionRequested(admin, {
+    reviewId: id,
+    requesterId: authUser.id,
+    part,
+    until,
+    reason: body.reason?.trim() || null,
+  });
   return NextResponse.json({ ok: true });
 }

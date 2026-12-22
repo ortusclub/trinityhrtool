@@ -6,6 +6,7 @@ import { KudosPanel } from "@/components/performance/kudos-panel";
 import { ReviewForm } from "@/components/performance/review-form";
 import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
 import { reviewScopeLabel } from "@/lib/performance/scope";
+import { scoreVisibility } from "@/lib/performance/release";
 import type {
   KudosWithUsers,
   Review,
@@ -28,7 +29,7 @@ export default async function TeamMemberPerformanceTab({
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, full_name, preferred_name, first_name, last_name, email, manager_id, hire_date")
+    .select("id, full_name, preferred_name, first_name, last_name, email, manager_id, hire_date, timezone")
     .eq("id", userId)
     .single();
   if (!user) return null;
@@ -173,12 +174,22 @@ export default async function TeamMemberPerformanceTab({
       const myDue = effectiveDueDate(cycle.end_date, myExtension);
       const pastDue = isPastReviewDeadline(myDue, currentUser.timezone);
       const iSubmitted = isOwnProfile ? !!r.self_submitted_at : !!mineRow?.submitted_at;
-      const canRequestExtension =
-        (isOwnProfile || !!mineRow) &&
-        !iSubmitted &&
-        cycle.status === "open" &&
-        r.status !== "signed_off";
-      const writable = cycle.status === "open" && r.status !== "signed_off" && !pastDue;
+      // Released: the reviewers' side is final, so reviewers can't write.
+      const sideOpen =
+        cycle.status === "open" && r.status !== "signed_off" && (isOwnProfile || !r.released_at);
+      const canRequestExtension = (isOwnProfile || !!mineRow) && !iSubmitted && sideOpen;
+      const writable = sideOpen && !pastDue && !iSubmitted;
+      // The reviewee sees reviewers' answers only once the score is visible.
+      const visibility = scoreVisibility({
+        status: r.status,
+        released_at: r.released_at,
+        self_submitted_at: r.self_submitted_at,
+        selfPastDue: isPastReviewDeadline(
+          effectiveDueDate(cycle.end_date, r.self_due_date),
+          user.timezone
+        ),
+        cycleStatus: cycle.status,
+      });
       const mode: "self" | "reviewer" | "view" = !writable
         ? "view"
         : isOwnProfile
@@ -196,6 +207,7 @@ export default async function TeamMemberPerformanceTab({
       }
       for (const rr of reviewers) {
         if (rr.reviewer_id === currentUser.id || !rr.submitted_at) continue;
+        if (isOwnProfile && visibility !== "visible") continue;
         reference.push({
           label: `${rr.role === "primary" ? "Reviewer" : "Additional reviewer"} · ${
             reviewerName.get(rr.reviewer_id) ?? "Former employee"
@@ -250,6 +262,7 @@ export default async function TeamMemberPerformanceTab({
             canRequestExtension={block.canRequestExtension}
             lastRequest={block.lastRequest}
             pastDue={block.pastDue}
+            cycleClosed={block.cycle.status === "closed"}
           />
         </div>
       ))}

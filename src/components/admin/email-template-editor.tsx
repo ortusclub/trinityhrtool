@@ -265,6 +265,18 @@ export function EmailTemplateEditor({
       types: ["incident_submitted", "p2p_feedback_submitted"],
     },
     {
+      label: "Performance Reviews",
+      types: [
+        "review_tasks_assigned",
+        "review_due_reminder",
+        "review_extension_requested",
+        "review_extension_decided",
+        "review_returned",
+        "review_results_available",
+        "review_overdue_digest",
+      ],
+    },
+    {
       label: "Celebrations",
       types: [
         "birthday_greeting_regular",

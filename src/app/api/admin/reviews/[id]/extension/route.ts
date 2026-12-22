@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyExtensionDecided } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -41,12 +42,33 @@ export async function POST(
   const admin = createAdminClient();
   const { data: review } = await admin
     .from("reviews")
-    .select("id, status")
+    .select("id, cycle_id, status, released_at")
     .eq("id", id)
     .single();
   if (!review) return NextResponse.json({ error: "Not found" }, { status: 404 });
   if (review.status === "signed_off") {
     return NextResponse.json({ error: "This review is signed off" }, { status: 409 });
+  }
+
+  if (until) {
+    const { data: cyc } = await admin
+      .from("review_cycles")
+      .select("status")
+      .eq("id", review.cycle_id)
+      .single();
+    if (cyc?.status === "closed") {
+      return NextResponse.json(
+      { error: "This cycle is closed, so an extension wouldn't unlock anything. Reopen the cycle first." },
+      { status: 409 }
+      );
+    }
+  }
+
+  if (body.part === "reviewer" && review.released_at && until) {
+    return NextResponse.json(
+      { error: "This review's scores were released, so reviewers can't write anymore." },
+      { status: 409 }
+    );
   }
 
   let error;
@@ -80,6 +102,14 @@ export async function POST(
       .eq("review_id", id)
       .eq("requester_id", requesterId)
       .eq("status", "pending");
+  }
+  if (requesterId && until && (body.part === "self" || body.part === "reviewer")) {
+    await notifyExtensionDecided(admin, {
+      reviewId: id,
+      writerId: requesterId,
+      part: body.part,
+      approvedUntil: until,
+    });
   }
   return NextResponse.json({ ok: true });
 }

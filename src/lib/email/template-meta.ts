@@ -175,6 +175,50 @@ export const TEMPLATE_META: Record<string, TemplateMeta> = {
     sentWhen:
       "Sent when someone submits peer feedback that needs HR review. To: all active HR admins.",
   },
+
+  // Performance reviews (one toggle for all)
+  review_tasks_assigned: {
+    sentWhen:
+      "Sent when a review cycle opens (automatically on its open date, or when HR presses Open), and when someone is added to an open cycle or assigned as a reviewer. One email per person listing everything they have to write. To: each reviewee and reviewer.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_due_reminder: {
+    sentWhen:
+      "Sent at 9:00 AM Manila daily to anyone with an unsubmitted review due in 3 days or due today, using their own deadline (extensions included). One email per person. To: that person.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_extension_requested: {
+    sentWhen:
+      "Sent when a reviewee or reviewer requests more time. To: the recipients below.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_extension_decided: {
+    sentWhen:
+      "Sent when HR approves or declines an extension request, or extends someone directly. To: that person.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_returned: {
+    sentWhen:
+      "Sent when HR uses Return for changes on a submitted review. To: the person whose answers were returned.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_results_available: {
+    sentWhen:
+      "Sent to the reviewee when their results become visible (everyone submitted, or HR closes the cycle), or when HR releases scores early (then it asks them to submit their self review first). The score itself is never in the email.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
+  review_overdue_digest: {
+    sentWhen:
+      "Sent at 9:00 AM Manila the day after a cycle's due date, listing who didn't submit and who is still writing on an extension. To: the recipients below.",
+    toggleKey: "performance_review_emails_enabled",
+    toggleLabel: "Send performance review emails",
+  },
 };
 
 /** Setting keys controlled by template-level toggles. */

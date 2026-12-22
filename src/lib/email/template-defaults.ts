@@ -441,6 +441,99 @@ export const EMAIL_TEMPLATE_DEFAULTS: EmailTemplateDefault[] = [
     variables: "author_name, feedback_details_html, feedback_message",
   },
 
+  // ── Performance reviews ──
+  {
+    type: "review_tasks_assigned",
+    name: "Performance Review — Reviews to Write",
+    subject: "{{cycle_name}}: you have {{task_count}} {{review_word}} to write",
+    body: [
+      `<h2>{{cycle_name}} is open</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `<p>Here's what you need to write:</p>`,
+      `{{tasks_html}}`,
+      `<p class="muted">Each due date ends at 11:59 pm in your own timezone. You can save a draft and come back to it before submitting.</p>`,
+      button("Go to my reviews", "{{app_url}}/performance/reviews"),
+    ].join("\n"),
+    variables: "cycle_name, task_count, review_word, tasks_html",
+  },
+  {
+    type: "review_due_reminder",
+    name: "Performance Review — Due Reminder",
+    subject: "Reminder: {{review_word}} due {{when}}",
+    body: [
+      `<h2>Due {{when}}</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `<p>You still have {{task_count}} {{review_word}} to submit:</p>`,
+      `{{tasks_html}}`,
+      `{{#if due_today}}<p><strong>Today is the last day.</strong> Reviews lock at 11:59 pm your time. If you need more time, request an extension from the review page.</p>{{/if}}`,
+      button("Go to my reviews", "{{app_url}}/performance/reviews"),
+    ].join("\n"),
+    variables: "task_count, review_word, when, due_today, tasks_html",
+  },
+  {
+    type: "review_extension_requested",
+    name: "Performance Review — Extension Request (to HR)",
+    subject: "{{requester_name}} asked for more time on {{cycle_name}}",
+    body: [
+      `<h2>Extension request</h2>`,
+      `<p><strong>{{requester_name}}</strong> asked for an extension on {{part_label}} in <strong>{{cycle_name}}</strong>, until <strong>{{requested_until}}</strong>.</p>`,
+      `{{#if reason}}<p>Reason: <em>{{reason}}</em></p>{{/if}}`,
+      button("Approve or decline", "{{app_url}}{{cycle_url}}"),
+    ].join("\n"),
+    variables: "requester_name, part_label, cycle_name, requested_until, reason, cycle_url",
+  },
+  {
+    type: "review_extension_decided",
+    name: "Performance Review — Extension Decision",
+    subject: "Your extension on {{cycle_name}}",
+    body: [
+      `<h2>Your extension</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `{{#if approved}}<p>You now have until <strong>{{new_due_date}}</strong> (11:59 pm your time) to submit {{part_label}} in {{cycle_name}}.</p>{{/if}}`,
+      `{{#if declined}}<p>HR declined your extension request for {{part_label}} in {{cycle_name}}. Your due date hasn't changed.</p>{{/if}}`,
+      button("Open the review", "{{app_url}}{{review_url}}"),
+    ].join("\n"),
+    variables: "cycle_name, part_label, approved, declined, new_due_date, review_url",
+  },
+  {
+    type: "review_returned",
+    name: "Performance Review — Returned for Changes",
+    subject: "{{cycle_name}}: your review was returned for changes",
+    body: [
+      `<h2>Returned for changes</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `<p>HR has sent {{part_label}} in {{cycle_name}} back to you so you can make changes. Your answers are still there. Submit it again by <strong>{{due_date}}</strong> (11:59 pm your time).</p>`,
+      button("Open the review", "{{app_url}}{{review_url}}"),
+    ].join("\n"),
+    variables: "cycle_name, part_label, due_date, review_url",
+  },
+  {
+    type: "review_results_available",
+    name: "Performance Review — Results Available",
+    subject: "{{cycle_name}}: your results are ready",
+    body: [
+      `<h2>Your results are ready</h2>`,
+      `<p>Hi {{preferred_name}},</p>`,
+      `{{#if available}}<p>Your {{cycle_name}} review is finished. You can now see your score and your reviewers' answers.</p>{{/if}}`,
+      `{{#if ready}}<p>Your reviewers' scores for {{cycle_name}} are in. Submit your self review to see them.</p>{{/if}}`,
+      button("Open the review", "{{app_url}}{{review_url}}"),
+    ].join("\n"),
+    variables: "cycle_name, available, ready, review_url",
+  },
+  {
+    type: "review_overdue_digest",
+    name: "Performance Review — Overdue Summary (to HR)",
+    subject: "{{cycle_name}}: {{overdue_count}} not submitted",
+    body: [
+      `<h2>{{cycle_name}} was due {{due_date}}</h2>`,
+      `<p>Not submitted by the due date:</p>`,
+      `{{overdue_html}}`,
+      `{{#if extended_html}}<p>Still writing on an extension:</p>{{extended_html}}{{/if}}`,
+      button("Open the cycle", "{{app_url}}{{cycle_url}}"),
+    ].join("\n"),
+    variables: "cycle_name, due_date, overdue_count, overdue_html, extended_html, cycle_url",
+  },
+
   // ── Reminders ──
   {
     type: "reminder",

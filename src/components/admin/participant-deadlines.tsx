@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
-import { CalendarClock, Check, Trash2, X } from "lucide-react";
+import { CalendarClock, Check, Trash2, Undo2, X } from "lucide-react";
 
 export type WriterDeadline = {
   key: string;
@@ -13,6 +13,8 @@ export type WriterDeadline = {
   /** Their own extension, or null if on the cycle's due date. */
   extendedTo: string | null;
   submitted: boolean;
+  /** Past their own deadline on their own clock. */
+  pastDue: boolean;
   pending: null | {
     id: string;
     requestedUntil: string;
@@ -35,6 +37,8 @@ export function ParticipantDeadlines({
   cycleDue,
   writers,
   locked,
+  cycleOpen,
+  released = false,
   canRemove,
 }: {
   cycleId: string;
@@ -44,10 +48,15 @@ export function ParticipantDeadlines({
   cycleDue: string;
   writers: WriterDeadline[];
   locked: boolean;
+  /** Returning submitted answers needs an open cycle (even after sign-off). */
+  cycleOpen: boolean;
+  /** Scores released early: the reviewers' side is final. */
+  released?: boolean;
   canRemove: boolean;
 }) {
   const router = useRouter();
   const [editing, setEditing] = useState<string | null>(null);
+  const [returning, setReturning] = useState<string | null>(null);
   const [date, setDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,6 +80,15 @@ export function ParticipantDeadlines({
       method: "POST",
       body: JSON.stringify({ part: w.part, reviewer_id: w.reviewerId, until }),
     });
+
+  const today = format(new Date(), "yyyy-MM-dd");
+  const giveBack = async (w: WriterDeadline, until: string | null) => {
+    const ok = await run(`/api/admin/reviews/${reviewId}/return`, {
+      method: "POST",
+      body: JSON.stringify({ part: w.part, reviewer_id: w.reviewerId, until }),
+    });
+    if (ok) setReturning(null);
+  };
 
   const decide = (requestId: string, action: "approve" | "decline", until?: string) =>
     run(`/api/admin/extension-requests/${requestId}`, {
@@ -100,16 +118,31 @@ export function ParticipantDeadlines({
     <div className="mt-2 space-y-1.5">
       {writers.map((w) => {
         const due = w.extendedTo ?? cycleDue;
+        const final = released && w.part === "reviewer";
         return (
           <div key={w.key} className="text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               <CalendarClock size={11} className="text-gray-400" />
               <span className="text-gray-500">{w.label}:</span>
               <span className={w.extendedTo ? "font-medium text-blue-700" : "text-gray-700"}>
-                {w.submitted ? "Submitted" : `Due ${fmt(due)}`}
-                {w.extendedTo && !w.submitted && " (extended)"}
+                {w.submitted ? "Submitted" : final ? "Didn't submit (scores released)" : `Due ${fmt(due)}`}
+                {w.extendedTo && !w.submitted && !final && " (extended)"}
               </span>
-              {!locked && !w.submitted && (
+              {cycleOpen && w.submitted && !final && (
+                <button
+                  type="button"
+                  className={small}
+                  disabled={busy}
+                  onClick={() => {
+                    setEditing(null);
+                    setReturning(returning === w.key ? null : w.key);
+                    setDate(w.pastDue ? "" : due);
+                  }}
+                >
+                  <Undo2 size={10} /> Return for changes
+                </button>
+              )}
+              {!locked && !w.submitted && !final && (
                 <>
                   <button
                     type="button"
@@ -131,7 +164,7 @@ export function ParticipantDeadlines({
               )}
             </div>
 
-            {w.pending && !locked && (
+            {w.pending && !locked && !final && (
               <div className="ml-4 mt-1 flex flex-wrap items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-amber-900">
                 <span className="font-medium">
                   Extension requested until {fmt(w.pending.requestedUntil)}
@@ -164,6 +197,40 @@ export function ParticipantDeadlines({
                 >
                   <X size={10} /> Decline
                 </button>
+              </div>
+            )}
+
+            {returning === w.key && (
+              <div className="ml-4 mt-1 space-y-1 rounded-lg bg-gray-50 px-2 py-1.5">
+                <p className="text-gray-600">
+                  Sends {w.part === "self" ? "the self review" : `${w.label}'s review`} back to draft so
+                  they can change it and submit again. Their answers are kept.
+                  {w.pastDue
+                    ? " Their deadline has passed, so pick a new due date."
+                    : ` They keep their due date (${fmt(due)}).`}
+                </p>
+                <div className="flex items-center gap-1.5">
+                  {w.pastDue && (
+                    <input
+                      type="date"
+                      value={date}
+                      min={today}
+                      onChange={(e) => setDate(e.target.value)}
+                      className="rounded border border-gray-300 px-2 py-0.5 text-xs"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    disabled={busy || (w.pastDue && !date)}
+                    onClick={() => giveBack(w, w.pastDue ? date : null)}
+                    className="rounded bg-blue-600 px-2 py-0.5 font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    Return
+                  </button>
+                  <button type="button" className={small} onClick={() => setReturning(null)}>
+                    Cancel
+                  </button>
+                </div>
               </div>
             )}
 

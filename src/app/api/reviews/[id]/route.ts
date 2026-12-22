@@ -36,7 +36,7 @@ export async function PATCH(
   const admin = createAdminClient();
   const { data: review } = await admin
     .from("reviews")
-    .select("id, cycle_id, employee_id, status, self_due_date")
+    .select("id, cycle_id, employee_id, status, self_due_date, self_submitted_at, released_at")
     .eq("id", id)
     .single();
   if (!review) {
@@ -65,7 +65,7 @@ export async function PATCH(
   // Reviews are confidential to the reviewee + assigned reviewers.
   const { data: myReviewerRow } = await admin
     .from("review_reviewers")
-    .select("id, due_date")
+    .select("id, due_date, submitted_at")
     .eq("review_id", id)
     .eq("reviewer_id", authUser.id)
     .maybeSingle();
@@ -82,6 +82,21 @@ export async function PATCH(
   }
   if (body.kind === "reviewer" && !myReviewerRow) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  if (body.kind === "reviewer" && review.released_at) {
+    return NextResponse.json(
+      { error: "HR has released this review, so the reviewer scores are final." },
+      { status: 409 }
+    );
+  }
+
+  // Submitting locks the writer's own answers; HR can return them for changes.
+  if (body.kind === "self" ? review.self_submitted_at : myReviewerRow?.submitted_at) {
+    return NextResponse.json(
+      { error: "You've already submitted this. Ask HR to return it if you need to make changes." },
+      { status: 409 }
+    );
   }
 
   // Each writer has their own deadline (extension or the cycle's), ending at

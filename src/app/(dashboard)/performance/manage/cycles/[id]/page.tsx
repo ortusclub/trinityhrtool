@@ -11,7 +11,10 @@ import {
   type WriterDeadline,
 } from "@/components/admin/participant-deadlines";
 import { displayName } from "@/lib/utils";
+import { ReleaseBulk, ReleaseOne, type ReleaseTarget } from "@/components/admin/release-scores";
+import { effectiveDueDate, isPastReviewDeadline } from "@/lib/performance/deadline";
 import { isMonthlyScope, reviewScopeLabel } from "@/lib/performance/scope";
+import { STAGE_LABEL, STAGE_STYLE, cycleStage, participantTimezones } from "@/lib/performance/stage";
 import type {
   ReviewCycle,
   ReviewFormTemplate,
@@ -61,13 +64,13 @@ export default async function CycleDetailPage({
     supabase
       .from("reviews")
       .select(
-        "id, employee_id, status, self_submitted_at, self_due_date, signed_off_at, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, hire_date, manager_id)"
+        "id, employee_id, status, self_submitted_at, self_due_date, signed_off_at, released_at, employee:users!reviews_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, hire_date, manager_id, timezone)"
       )
       .eq("cycle_id", id),
   ]);
 
   const t = template as Pick<ReviewFormTemplate, "id" | "name"> | null;
-  type RawReview = Pick<Review, "id" | "employee_id" | "status" | "self_submitted_at" | "self_due_date" | "signed_off_at"> & {
+  type RawReview = Pick<Review, "id" | "employee_id" | "status" | "self_submitted_at" | "self_due_date" | "signed_off_at" | "released_at"> & {
     employee:
       | Array<{
           id: string;
@@ -79,6 +82,7 @@ export default async function CycleDetailPage({
           department: string | null;
           hire_date: string | null;
           manager_id: string | null;
+          timezone: string | null;
         }>
       | null;
   };
@@ -100,7 +104,7 @@ export default async function CycleDetailPage({
       : Promise.resolve({ data: [] }),
     supabase
       .from("users")
-      .select("id, full_name, preferred_name, first_name, last_name, email")
+      .select("id, full_name, preferred_name, first_name, last_name, email, timezone")
       .eq("is_active", true)
       .order("full_name"),
     reviewIds.length > 0
@@ -117,6 +121,54 @@ export default async function CycleDetailPage({
     (pendingRequests ?? []).map((p) => [`${p.review_id}:${p.requester_id}`, p])
   );
   const nameOf = new Map(people.map((u) => [u.id, displayName(u)]));
+  const tzOf = new Map(people.map((u) => [u.id, u.timezone as string | null]));
+  const isPast = (extendedTo: string | null, tz: string | null | undefined) =>
+    isPastReviewDeadline(effectiveDueDate(c.end_date, extendedTo), tz);
+
+  // Early release: per review, who'd be cut off (unsubmitted reviewers with time left).
+  const releaseTargets = new Map<string, ReleaseTarget>();
+  const primaryIds = new Set<string>();
+  for (const r of reviewList) {
+    const emp = Array.isArray(r.employee) ? r.employee[0] : null;
+    const rows = (reviewerRows ?? []).filter((rr) => rr.review_id === r.id);
+    const primary = rows.find((rr) => rr.role === "primary")?.reviewer_id ?? null;
+    if (primary) primaryIds.add(primary);
+    releaseTargets.set(r.id, {
+      reviewId: r.id,
+      employeeName: emp ? displayName(emp) : "Former employee",
+      primaryReviewerId: primary,
+      done: r.status === "signed_off" || !!r.released_at,
+      cutOff: rows
+        .filter((rr) => !rr.submitted_at && !isPast(rr.due_date, tzOf.get(rr.reviewer_id)))
+        .map((rr) => nameOf.get(rr.reviewer_id) ?? "Former employee"),
+    });
+  }
+  // Anyone who could still write right now: closing locks them out.
+  const stillWriting: string[] = [];
+  for (const r of reviewList) {
+    if (r.status === "signed_off") continue;
+    const emp = Array.isArray(r.employee) ? r.employee[0] : null;
+    const empName = emp ? displayName(emp) : "Former employee";
+    if (!r.self_submitted_at && !isPast(r.self_due_date, emp?.timezone)) {
+      stillWriting.push(
+        `${empName}, self review (until ${format(parseISO(effectiveDueDate(c.end_date, r.self_due_date)), "MMM d")})`
+      );
+    }
+    if (r.released_at) continue;
+    for (const rr of (reviewerRows ?? []).filter((x) => x.review_id === r.id)) {
+      if (rr.submitted_at || isPast(rr.due_date, tzOf.get(rr.reviewer_id))) continue;
+      stillWriting.push(
+        `${nameOf.get(rr.reviewer_id) ?? "Former employee"}, reviewing ${empName} (until ${format(
+          parseISO(effectiveDueDate(c.end_date, rr.due_date)),
+          "MMM d"
+        )})`
+      );
+    }
+  }
+
+  const releaseManagers = Array.from(primaryIds)
+    .map((id) => ({ id, name: nameOf.get(id) ?? "Former employee" }))
+    .sort((a, b) => a.name.localeCompare(b.name));
   const chipsByReview = new Map<string, ReviewerChip[]>();
   for (const rr of reviewerRows ?? []) {
     const list = chipsByReview.get(rr.review_id) ?? [];
@@ -128,6 +180,11 @@ export default async function CycleDetailPage({
     });
     chipsByReview.set(rr.review_id, list);
   }
+
+  const stage =
+    c.status === "open"
+      ? cycleStage(c, (await participantTimezones(supabase, [c.id])).get(c.id) ?? [])
+      : c.status;
 
   const statusStyles: Record<string, string> = {
     not_started: "bg-gray-100 text-gray-600",
@@ -153,12 +210,30 @@ export default async function CycleDetailPage({
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-xl leading-tight text-gray-900">{c.name}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-xl leading-tight text-gray-900">{c.name}</h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STAGE_STYLE[stage]}`}
+              >
+                {STAGE_LABEL[stage]}
+              </span>
+            </div>
+            {stage === "draft" && (
+              <p className="mt-1 text-xs text-gray-500">
+                Opens automatically on {format(parseISO(c.start_date), "MMM d, yyyy")}. Press Open
+                cycle to start it now.
+              </p>
+            )}
+            {stage === "locked" && (
+              <p className="mt-1 text-xs text-violet-700">
+                The due date has passed for everyone. Only people on an extension can still write.
+              </p>
+            )}
             <p className="text-gray-600">
               {t ? t.name : "(template missing)"}
             </p>
           </div>
-          <CycleStatusControls cycleId={c.id} status={c.status} />
+          <CycleStatusControls cycleId={c.id} status={c.status} stillWriting={stillWriting} />
         </div>
         <div className="mt-3">
           <CycleEditor
@@ -189,7 +264,16 @@ export default async function CycleDetailPage({
 
       <div className="rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-100 p-4">
-          <h2 className="text-sm font-semibold text-gray-900">Participants</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-gray-900">Participants</h2>
+            {c.status === "open" && (
+              <ReleaseBulk
+                cycleId={c.id}
+                targets={Array.from(releaseTargets.values())}
+                managers={releaseManagers}
+              />
+            )}
+          </div>
         </div>
         {reviewList.length === 0 ? (
           <p className="p-6 text-sm text-gray-500">No participants.</p>
@@ -223,6 +307,8 @@ export default async function CycleDetailPage({
                         employeeName={displayName(emp)}
                         cycleDue={c.end_date}
                         locked={r.status === "signed_off" || c.status === "closed"}
+                        cycleOpen={c.status === "open"}
+                        released={!!r.released_at}
                         canRemove={c.status !== "closed"}
                         writers={[
                           {
@@ -231,6 +317,7 @@ export default async function CycleDetailPage({
                             label: "Self review",
                             extendedTo: r.self_due_date,
                             submitted: !!r.self_submitted_at,
+                            pastDue: isPast(r.self_due_date, emp.timezone),
                             pending: (() => {
                               const p = pendingBy.get(`${r.id}:${emp.id}`);
                               return p ? { id: p.id, requestedUntil: p.requested_until, reason: p.reason } : null;
@@ -247,6 +334,7 @@ export default async function CycleDetailPage({
                                 label: nameOf.get(rr.reviewer_id) ?? "Former employee",
                                 extendedTo: rr.due_date,
                                 submitted: !!rr.submitted_at,
+                                pastDue: isPast(rr.due_date, tzOf.get(rr.reviewer_id)),
                                 pending: p
                                   ? { id: p.id, requestedUntil: p.requested_until, reason: p.reason }
                                   : null,
@@ -263,11 +351,21 @@ export default async function CycleDetailPage({
                         locked={r.status === "signed_off"}
                       />
                     </div>
-                    <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusStyles[r.status]}`}
-                    >
-                      {statusLabel[r.status]}
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusStyles[r.status]}`}
+                      >
+                        {statusLabel[r.status]}
+                      </span>
+                      {r.released_at && r.status !== "signed_off" && (
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-700">
+                          Score released
+                        </span>
+                      )}
+                      {c.status === "open" && releaseTargets.get(r.id) && (
+                        <ReleaseOne cycleId={c.id} target={releaseTargets.get(r.id)!} />
+                      )}
+                    </div>
                 </>
               );
               return (

@@ -5,12 +5,13 @@ import Link from "next/link";
 import { Search } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { cn } from "@/lib/utils";
-import type { ReviewCycleStatus } from "@/types/database";
+import { STAGE_LABEL, STAGE_STYLE, type CycleStage } from "@/lib/performance/stage";
 
 export type CycleRow = {
   id: string;
   name: string;
-  status: ReviewCycleStatus;
+  /** Draft / Open / Locked (due date passed) / Closed. */
+  stage: CycleStage;
   scope: string | null;
   start_date: string;
   end_date: string;
@@ -19,33 +20,29 @@ export type CycleRow = {
   signed: number;
 };
 
-type Filter = "all" | "open" | "closed" | "draft";
+type Filter = "all" | CycleStage;
 
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "open", label: "Open" },
+  { key: "locked", label: "Locked" },
   { key: "closed", label: "Closed" },
   { key: "draft", label: "Drafts" },
 ];
 
-const STATUS_STYLE: Record<ReviewCycleStatus, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  open: "bg-amber-100 text-amber-800",
-  closed: "bg-emerald-100 text-emerald-800",
-};
 
 /** Existing cycles with a status filter and a name/scope search. */
 export function CycleList({ cycles }: { cycles: CycleRow[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
 
-  const countOf = (f: Filter) => (f === "all" ? cycles.length : cycles.filter((c) => c.status === f).length);
+  const countOf = (f: Filter) => (f === "all" ? cycles.length : cycles.filter((c) => c.stage === f).length);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
     return cycles.filter(
       (c) =>
-        (filter === "all" || c.status === filter) &&
+        (filter === "all" || c.stage === filter) &&
         (!q || c.name.toLowerCase().includes(q) || (c.scope ?? "").toLowerCase().includes(q))
     );
   }, [cycles, filter, query]);
@@ -98,9 +95,9 @@ export function CycleList({ cycles }: { cycles: CycleRow[] }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold text-gray-900">{c.name}</p>
                   <span
-                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STATUS_STYLE[c.status]}`}
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${STAGE_STYLE[c.stage]}`}
                   >
-                    {c.status}
+                    {STAGE_LABEL[c.stage]}
                   </span>
                 </div>
                 <p className="text-xs text-gray-500">

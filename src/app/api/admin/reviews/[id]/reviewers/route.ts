@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { notifyTasksAssigned } from "@/lib/performance/notify";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { canManagePerformance } from "@/lib/utils";
@@ -109,6 +110,15 @@ export async function POST(
   }
 
   await recomputeReviewStatus(admin, id);
+  const { data: cyc } = await admin
+    .from("reviews")
+    .select("cycle:review_cycles(status)")
+    .eq("id", id)
+    .single();
+  const cs = cyc?.cycle as unknown as { status: string } | { status: string }[] | null;
+  if ((Array.isArray(cs) ? cs[0]?.status : cs?.status) === "open") {
+    await notifyTasksAssigned(admin, [id], [body.reviewer_id]);
+  }
   return NextResponse.json({ ok: true });
 }
 

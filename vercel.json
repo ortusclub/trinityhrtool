@@ -23,7 +23,7 @@
     },
     {
       "path": "/api/cron/birthday-leave-reminder",
-      "schedule": "0 1 25 * *"
+      "schedule": "0 1 25-28 * *"
     },
     {
       "path": "/api/cron/pending-request-reminders",
@@ -36,6 +36,14 @@
     {
       "path": "/api/cron/holiday-reminder",
       "schedule": "0 1 1 12 *"
+    },
+    {
+      "path": "/api/cron/open-review-cycles",
+      "schedule": "5 * * * *"
+    },
+    {
+      "path": "/api/cron/review-reminders",
+      "schedule": "0 1 * * *"
     }
   ]
 }

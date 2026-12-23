@@ -54,7 +54,11 @@ export async function POST(request: Request) {
 
   if (source.id === "leave_balances") {
     // Computed source — bypass the standard query path.
-    data = await computeLeaveBalances(admin);
+    // Cycle picker: a past year is computed as it stood on Dec 31 that year.
+    const cycle = filters.cycle;
+    const asOf =
+      typeof cycle === "string" && /^\d{4}$/.test(cycle) ? `${cycle}-12-31` : undefined;
+    data = await computeLeaveBalances(admin, { asOf });
   } else if (source.id === "night_differential") {
     // Computed source — period-bound, derived from per-date attendance_logs
     // schedule snapshots. Takes the date-range filter (the pay period).

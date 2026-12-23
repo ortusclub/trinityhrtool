@@ -554,7 +554,7 @@ export const SOURCES: SourceDef[] = [
     id: "leave_balances",
     label: "Time-off Balances",
     description:
-      "Current cycle per employee per leave type: days entitled, taken, balance, and anything over the allowance or awaiting approval.",
+      "Per employee per leave type: days entitled, taken, balance, and anything over the allowance or awaiting approval. Pick a cycle to see a past year as it stood on Dec 31.",
     table: "__computed__",
     select: "",
     orderBy: { column: "employee_name", ascending: true },
@@ -593,7 +593,24 @@ export const SOURCES: SourceDef[] = [
       "available_days",
       "over_if_approved_days",
     ],
-    filters: [],
+    filters: [
+      {
+        id: "cycle",
+        label: "Cycle",
+        type: "select",
+        options: [
+          { value: "current", label: "Current cycle" },
+          // Past years, newest first — app data starts in 2026.
+          ...Array.from(
+            { length: Math.max(0, new Date().getFullYear() - 2026) },
+            (_, i) => {
+              const y = new Date().getFullYear() - 1 - i;
+              return { value: String(y), label: `${y} (as of Dec 31, ${y})` };
+            }
+          ),
+        ],
+      },
+    ],
     applyFilter: (q) => q,
   },
 

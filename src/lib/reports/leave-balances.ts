@@ -35,9 +35,23 @@ export type LeaveBalanceRow = {
 export async function computeLeaveBalances(
   admin: SupabaseClient,
   // Payroll's final pay needs people who have already left, too.
-  { includeInactive = false }: { includeInactive?: boolean } = {}
+  {
+    includeInactive = false,
+    asOf,
+  }: {
+    includeInactive?: boolean;
+    /**
+     * Compute balances as they stood on this date (e.g. "2026-12-31" for the
+     * 2026 year-end) instead of today. Includes people who had left by now
+     * but were still employed at some point in that year.
+     */
+    asOf?: string;
+  } = {}
 ): Promise<LeaveBalanceRow[]> {
-  const today = new Date().toISOString().slice(0, 10);
+  const realToday = new Date().toISOString().slice(0, 10);
+  const today = asOf && asOf < realToday ? asOf : realToday;
+  const pastSnapshot = today !== realToday;
+  if (pastSnapshot) includeInactive = true;
 
   const [
     employees,
@@ -154,6 +168,11 @@ export async function computeLeaveBalances(
   const rows: LeaveBalanceRow[] = [];
 
   for (const emp of employees ?? []) {
+    // Past snapshot: only people employed at some point in that year.
+    if (pastSnapshot) {
+      if (emp.hire_date && emp.hire_date > today) continue;
+      if (emp.end_date && emp.end_date < `${today.slice(0, 4)}-01-01`) continue;
+    }
     const empPlans = planIdsByEmp.get(emp.id) ?? [];
     const empCredits = creditsByEmp.get(emp.id);
     if (empPlans.length === 0 && !empCredits) continue;

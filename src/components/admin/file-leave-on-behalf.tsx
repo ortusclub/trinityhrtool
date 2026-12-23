@@ -85,6 +85,7 @@ export function FileLeaveOnBehalf({ employees }: { employees: Employee[] }) {
     if (!startDate) { setError("Pick a start date."); return; }
     const badDate = invalidDateError(isHalfDay ? [startDate] : [startDate, endDate]);
     if (badDate) { setError(badDate); return; }
+    if (!isHalfDay && endDate && endDate < startDate) { setError("End date must be on or after the start date."); return; }
     if (isHalfDay && (!halfDayStart || !halfDayEnd)) {
       setError("Set the half-day start and end times.");
       return;

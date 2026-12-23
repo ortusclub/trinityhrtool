@@ -39,6 +39,7 @@ export function EditLeaveForm(props: Props) {
   const save = async () => {
     const badDate = invalidDateError([form.start_date, isHalfDay ? null : form.end_date]);
     if (badDate) { setError(badDate); return; }
+    if (!isHalfDay && form.end_date < form.start_date) { setError("End date must be on or after the start date."); return; }
     setBusy(true);
     setError(null);
     const supabase = createClient();

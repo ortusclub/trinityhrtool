@@ -28,6 +28,10 @@ export function LeaveRequestForm({ employeeId, availableTypes }: Props) {
   const isHalfDay = form.leave_duration === "half_day";
 
   const submit = async () => {
+    if (!isHalfDay && form.end_date && form.start_date && form.end_date < form.start_date) {
+      setError("End date must be on or after the start date.");
+      return;
+    }
     setBusy(true);
     setError(null);
     const res = await fetch("/api/leave-requests/for-employee", {
@@ -124,6 +128,7 @@ export function LeaveRequestForm({ employeeId, availableTypes }: Props) {
             <input
               type="date"
               value={form.end_date}
+              min={form.start_date || undefined}
               onChange={(e) => setForm({ ...form, end_date: e.target.value })}
               className={inputClass}
             />

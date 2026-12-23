@@ -2,6 +2,7 @@
 -- from (form, HR on-behalf, admin, edit, bulk, CSV import, approval).
 --   * A full day can't overlap any pending/approved leave.
 --   * Two half days on one date must be opposite halves (am + pm).
+--   * A full-day range can't end before it starts.
 -- Weekends are ignored. Existing duplicates are left alone; they only trip
 -- this if someone edits their dates or approves a pending duplicate.
 CREATE OR REPLACE FUNCTION public.prevent_overlapping_leave()
@@ -19,6 +20,13 @@ DECLARE
 BEGIN
   IF NEW.status NOT IN ('pending', 'approved') THEN
     RETURN NEW;
+  END IF;
+
+  -- A full-day range can't end before it starts (e.g. Dec 21 -> Sep 24).
+  IF NEW.leave_duration <> 'half_day' AND NEW.end_date < NEW.start_date THEN
+    RAISE EXCEPTION 'The end date (%) is before the start date (%). End date must be on or after the start date.',
+      to_char(NEW.end_date, 'Mon FMDD, YYYY'), to_char(NEW.start_date, 'Mon FMDD, YYYY')
+      USING ERRCODE = 'P0001';
   END IF;
 
   -- Serialise filings per person so two quick submits can't both slip in.
@@ -44,9 +52,9 @@ BEGIN
         IF NOT (NEW.leave_duration = 'half_day' AND r.leave_duration = 'half_day'
                 AND NEW.half_day_period IS NOT NULL AND r.half_day_period IS NOT NULL
                 AND NEW.half_day_period <> r.half_day_period) THEN
-          label := CASE r.leave_type
+          label := CASE r.leave_type::text
                      WHEN 'cto' THEN 'CTO'
-                     ELSE initcap(replace(r.leave_type, '_', ' ')) || ' leave'
+                     ELSE initcap(replace(r.leave_type::text, '_', ' ')) || ' leave'
                    END;
           IF r.leave_duration = 'half_day' THEN
             RAISE EXCEPTION 'There''s already a % half day of % (%) on %. Only the % half of that day can still be filed.',

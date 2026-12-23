@@ -39,6 +39,9 @@ export async function POST(request: Request) {
       { status: 400 }
     );
   }
+  if (leave_duration !== "half_day" && end_date && end_date < start_date) {
+    return NextResponse.json({ error: "End date must be on or after the start date." }, { status: 400 });
+  }
 
   const admin = createAdminClient();
   const { data: target } = await admin

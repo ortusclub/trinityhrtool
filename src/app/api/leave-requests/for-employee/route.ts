@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { hasRole } from "@/lib/utils";
+import { checkCappedLeave } from "@/lib/leave-cap";
 
 export async function POST(request: Request) {
   const supabase = await createClient();
@@ -60,6 +61,15 @@ export async function POST(request: Request) {
   const autoApprove = isAdmin && auto_approve === true;
 
   const isHalfDay = leave_duration === "half_day";
+  const cap = await checkCappedLeave(admin, {
+    employee_id,
+    leave_type,
+    start_date,
+    end_date: isHalfDay ? start_date : end_date,
+    leave_duration: leave_duration ?? "full_day",
+  });
+  if (!cap.ok) return NextResponse.json({ error: cap.message }, { status: 400 });
+
   const { error } = await admin.from("leave_requests").insert({
     employee_id,
     leave_type,

@@ -28,6 +28,22 @@ export function LeaveActions({ leaveId, currentStatus }: Props) {
 
     setLoading(true);
     setError(null);
+
+    // Birthday / Anniversary / CTO can't go negative: check before approving.
+    if (status === "approved") {
+      const res = await fetch("/api/leave-requests/cap-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: leaveId }),
+      }).catch(() => null);
+      const cap = res ? await res.json().catch(() => null) : null;
+      if (cap && cap.ok === false && cap.message) {
+        setError(`Can't approve: ${cap.message} Reject it and ask them to refile.`);
+        setLoading(false);
+        return;
+      }
+    }
+
     const supabase = createClient();
     const {
       data: { user },

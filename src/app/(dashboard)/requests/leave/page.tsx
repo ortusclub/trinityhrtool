@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { OddDateWarning, invalidDateError } from "@/components/shared/odd-date-warning";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -10,6 +10,7 @@ import { LEAVE_TYPES, UNIVERSAL_LEAVE_TYPES } from "@/lib/constants";
 import { prorateLeave, getRenewalStart, getCycleEnd } from "@/lib/leave-proration";
 import { buildHolidaySet, countLeaveDays, countLeaveDaysInCycle } from "@/lib/leave-days";
 import { buildLeaveLedger } from "@/lib/leave-ledger";
+import { checkLeaveOverlap, type OverlapLeave } from "@/lib/leave-overlap";
 import type { GrantType } from "@/types/database";
 
 interface BalanceWarning {
@@ -58,6 +59,23 @@ export default function LeaveRequestPage() {
 
   const isHalfDay = form.leave_duration === "half_day";
 
+  // Your own pending + approved leaves, so the form can stop a second leave
+  // on a day that's already taken (the database enforces the same rule).
+  const [myLeaves, setMyLeaves] = useState<OverlapLeave[]>([]);
+  const overlap = useMemo(
+    () =>
+      checkLeaveOverlap(
+        {
+          start_date: form.start_date,
+          end_date: isHalfDay ? form.start_date : form.end_date,
+          leave_duration: form.leave_duration,
+          half_day_period: isHalfDay ? form.half_day_period : null,
+        },
+        myLeaves
+      ),
+    [form.start_date, form.end_date, form.leave_duration, form.half_day_period, isHalfDay, myLeaves]
+  );
+
   function getRequestDays(): number {
     if (!form.start_date) return 0;
     if (isHalfDay) return 0.5;
@@ -70,6 +88,14 @@ export default function LeaveRequestPage() {
       const supabase = createClient();
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
+
+      supabase
+        .from("leave_requests")
+        .select("id, leave_type, status, start_date, end_date, leave_duration, half_day_period")
+        .eq("employee_id", user.id)
+        .in("status", ["pending", "approved"])
+        .gte("end_date", `${new Date().getFullYear() - 1}-01-01`)
+        .then(({ data }) => setMyLeaves((data ?? []) as OverlapLeave[]));
 
       const [{ data: activated }, { data: assignedPlans }, { data: leavesThisYear }, { data: me }] = await Promise.all([
         supabase
@@ -320,6 +346,18 @@ export default function LeaveRequestPage() {
       return;
     }
 
+    if (overCapped) {
+      setError(`You don't have enough ${leaveLabel} for this request. See the message above the reason box.`);
+      setLoading(false);
+      return;
+    }
+
+    if (overlap.kind !== "ok") {
+      setError("This overlaps a leave you've already filed. See the message above the reason box.");
+      setLoading(false);
+      return;
+    }
+
     const supabase = createClient();
     const {
       data: { user },
@@ -374,6 +412,12 @@ export default function LeaveRequestPage() {
 
   const leaveLabel = LEAVE_TYPES[form.leave_type as keyof typeof LEAVE_TYPES]?.label ?? form.leave_type;
   const requestDays = getRequestDays();
+  // Birthday, Anniversary and CTO can't go negative: going over means the
+  // wrong type was picked (it should be Annual), not unpaid leave.
+  const CAPPED_TYPES = ["anniversary", "birthday", "cto"];
+  const overCapped =
+    CAPPED_TYPES.includes(form.leave_type) && !!balanceWarning && balanceWarning.newBalance < 0;
+  const cappedLeft = balanceWarning ? Math.max(0, Math.round(balanceWarning.remaining * 100) / 100) : 0;
 
   // How the request splits across the cycle boundary, so a range like
   // Dec 28 → Jan 4 tells the employee which part comes out of which cycle.
@@ -446,18 +490,6 @@ export default function LeaveRequestPage() {
               {Math.round(((planAllocations[form.leave_type] ?? 0) - (usedDays[form.leave_type] ?? 0)) * 100) / 100} day(s) available
             </p>
           )}
-          {form.leave_type === "anniversary" &&
-            !loadingTypes &&
-            (planAllocations.anniversary ?? 0) - (usedDays.anniversary ?? 0) <= 0 && (
-              <div className="mt-2 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                <AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-500" />
-                <p>
-                  You don&apos;t have any Anniversary Leave credits, so this will be{" "}
-                  <span className="font-semibold">unpaid</span>. Did you mean to file a
-                  different leave type, like <span className="font-semibold">Annual Leave</span>?
-                </p>
-              </div>
-            )}
         </div>
 
         {/* Duration: full day or half day */}
@@ -614,8 +646,88 @@ export default function LeaveRequestPage() {
           </p>
         )}
 
+        {/* Already-filed leave on these dates */}
+        {overlap.kind !== "ok" && (() => {
+          const ex = overlap.existing;
+          const exLabel = LEAVE_TYPES[ex.leave_type as keyof typeof LEAVE_TYPES]?.label ?? ex.leave_type;
+          const when = new Date(overlap.date + "T00:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+          const half = (p: string | null) => (p === "am" ? "morning" : "afternoon");
+          return (
+            <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+              <div className="flex items-start gap-2">
+                <AlertTriangle size={16} className="mt-0.5 text-red-500 shrink-0" />
+                <div className="text-sm text-red-700">
+                  {overlap.kind === "blocked" ? (
+                    <p>
+                      <span className="font-medium">You already have leave on {when}</span> ({exLabel}
+                      {ex.leave_duration === "half_day" ? `, ${half(ex.half_day_period)}` : ""}, {ex.status}).
+                      Only one leave can be filed per day. Pick different dates, or cancel the existing request first.
+                    </p>
+                  ) : (
+                    <>
+                      <p>
+                        <span className="font-medium">You already have a {half(ex.half_day_period)} half day on {when}</span> ({exLabel}, {ex.status}),
+                        so you can only file the <span className="font-semibold">{half(overlap.allowed)}</span> half of that day.
+                      </p>
+                      {overlap.singleDay ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm((f) => ({
+                              ...f,
+                              leave_duration: "half_day",
+                              half_day_period: overlap.allowed,
+                              end_date: f.start_date,
+                            }))
+                          }
+                          className="mt-2 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                        >
+                          Switch to a {half(overlap.allowed)} half day
+                        </button>
+                      ) : (
+                        <p className="mt-1">
+                          File {when} on its own as a {half(overlap.allowed)} half day, and the other days as a separate request.
+                        </p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
         {/* Balance warning */}
-        {balanceWarning && (
+        {overCapped && balanceWarning && (
+          <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
+            <div className="flex items-start gap-2">
+              <AlertTriangle size={16} className="mt-0.5 text-red-500 shrink-0" />
+              <div className="text-sm text-red-700">
+                <p className="font-medium">
+                  {cappedLeft > 0
+                    ? `You only have ${cappedLeft} day${cappedLeft !== 1 ? "s" : ""} of ${leaveLabel} left, but this request is ${balanceWarning.requestDays} day${balanceWarning.requestDays !== 1 ? "s" : ""}.`
+                    : `You don't have any ${leaveLabel} left.`}
+                </p>
+                <p className="mt-1">
+                  {leaveLabel} can&apos;t go over, so did you mean <span className="font-semibold">Annual Leave</span>?
+                  {cappedLeft > 0 &&
+                    ` To use your remaining ${leaveLabel}, file ${cappedLeft} day${cappedLeft !== 1 ? "s" : ""} as ${leaveLabel} and the rest as Annual Leave in a separate request.`}
+                </p>
+                {availableTypes.includes("annual") && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((f) => ({ ...f, leave_type: "annual" }))}
+                    className="mt-2 rounded-md bg-red-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+                  >
+                    Switch to Annual Leave
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {balanceWarning && !overCapped && (
           <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3">
             <div className="flex items-start gap-2">
               <AlertTriangle size={16} className="mt-0.5 text-red-500 shrink-0" />
@@ -665,7 +777,7 @@ export default function LeaveRequestPage() {
         <div className="flex gap-3">
           <button
             type="submit"
-            disabled={loading || loadingTypes}
+            disabled={loading || loadingTypes || overlap.kind !== "ok" || overCapped}
             className="rounded-lg bg-purple-600 px-6 py-2 text-sm font-medium text-white hover:bg-purple-700 disabled:opacity-50"
           >
             {loading ? "Submitting..." : "Submit Leave Request"}

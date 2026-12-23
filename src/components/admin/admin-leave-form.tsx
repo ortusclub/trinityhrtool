@@ -147,6 +147,17 @@ export function AdminLeaveForm({ userId }: { userId: string }) {
 
   const sortedSelected = Array.from(selectedDays).sort();
 
+  // Birthday / Anniversary / CTO can't go negative (server-side check).
+  const capProblem = async (start: string, end: string, duration: "full_day" | "half_day") => {
+    const res = await fetch("/api/leave-requests/cap-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ employee_id: userId, leave_type: leaveType, start_date: start, end_date: end, leave_duration: duration }),
+    }).catch(() => null);
+    const cap = res ? await res.json().catch(() => null) : null;
+    return cap && cap.ok === false && cap.message ? (cap.message as string) : null;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (selectedDays.size === 0) {
@@ -169,6 +180,12 @@ export function AdminLeaveForm({ userId }: { userId: string }) {
       const supabase = createClient();
       const currentUser = (await supabase.auth.getUser()).data.user;
       const day = sortedSelected[0];
+      const halfCap = await capProblem(day, day, "half_day");
+      if (halfCap) {
+        setMessage(`Couldn't add leave: ${halfCap}`);
+        setSaving(false);
+        return;
+      }
       const { error } = await supabase.from("leave_requests").insert({
         employee_id: userId,
         leave_type: leaveType,
@@ -228,6 +245,14 @@ export function AdminLeaveForm({ userId }: { userId: string }) {
 
     let errors = 0;
     for (const range of ranges) {
+      // Each range is auto-approved on insert, so the next check sees it.
+      const cap = await capProblem(range.start, range.end, "full_day");
+      if (cap) {
+        setMessage(`Stopped at ${range.start}: ${cap}`);
+        setSaving(false);
+        router.refresh();
+        return;
+      }
       const { error } = await supabase.from("leave_requests").insert({
         employee_id: userId,
         leave_type: leaveType,

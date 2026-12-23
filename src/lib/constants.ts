@@ -91,3 +91,7 @@ export const getTzLabel = (tz: string | null | undefined): string =>
 export const getTzAbbrev = (tz: string | null | undefined): string =>
   TIMEZONE_OPTIONS.find((t) => t.value === tz)?.abbrev ?? tz ?? "—";
 
+
+/** Sort plans by name with numbers in order (Y9 before Y10). */
+export const byPlanName = (a: { name: string }, b: { name: string }) =>
+  a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: "base" });

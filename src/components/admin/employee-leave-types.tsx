@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { X, Check, Loader2, Plus, Trash2 } from "lucide-react";
-import { LEAVE_TYPES, ACTIVATABLE_LEAVE_TYPES } from "@/lib/constants";
+import { LEAVE_TYPES, ACTIVATABLE_LEAVE_TYPES, byPlanName } from "@/lib/constants";
 import type { User, LeavePlan } from "@/types/database";
 import { displayName } from "@/lib/utils";
 import { dayBefore, planActiveOn, todayLocal } from "@/lib/leave-plan-dates";
@@ -68,7 +68,7 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
           effective_to: ep.effective_to ?? null,
         }))
       );
-      setAllPlans(plans ?? []);
+      setAllPlans([...(plans ?? [])].sort(byPlanName));
       setLoading(false);
     }
     load();

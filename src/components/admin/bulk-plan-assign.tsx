@@ -1,5 +1,6 @@
 "use client";
 
+import { byPlanName } from "@/lib/constants";
 import { useState, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -196,7 +197,7 @@ export function BulkPlanAssign({ plans, users }: Props) {
                 className="mt-1 rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
                 <option value="">Select a plan...</option>
-                {plans.map((p) => (
+                {[...plans].sort(byPlanName).map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
                 ))}
               </select>

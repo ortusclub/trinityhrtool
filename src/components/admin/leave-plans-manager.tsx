@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Save, Pencil, ChevronDown, ChevronRight, Users } from "lucide-react";
-import { LEAVE_TYPES, activeLeaveTypeKeys, leaveTypeLabel } from "@/lib/constants";
+import { LEAVE_TYPES, activeLeaveTypeKeys, leaveTypeLabel, byPlanName } from "@/lib/constants";
 import type { LeavePlan, LeavePlanAllocation, GrantType, ProrationMethod } from "@/types/database";
 
 interface Props {
@@ -358,7 +358,7 @@ export function LeavePlansManager({
       )}
 
       <div className="space-y-2">
-        {plans.map((plan) => {
+        {[...plans].sort(byPlanName).map((plan) => {
           const isEditing = editingPlanId === plan.id;
           const isExpanded = expandedPlanId === plan.id || isEditing;
           const planAllocs = isEditing

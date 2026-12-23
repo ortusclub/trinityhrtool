@@ -3,7 +3,29 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import { dayBefore, planActiveOn } from "@/lib/leave-plan-dates";
 
-export type PlanChange = { email?: string; current_plan?: string; new_plan?: string };
+export type PlanChange = { email?: string; current_plan?: string; new_plan?: string; effective_date?: string };
+
+const MONTHS = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+const pad = (n: number) => String(n).padStart(2, "0");
+/**
+ * A date from a CSV cell as YYYY-MM-DD, or null. Accepts 2027-01-01,
+ * 2027/01/01, 1/1/2027 (month first, as Excel saves it) and month names
+ * ("Jan 1, 2027", "1 Jan 2027", "1-Jan-27").
+ */
+export function parseCsvDate(raw: string | undefined): string | null {
+  const v = (raw ?? "").trim();
+  if (!v) return null;
+  let y = 0, m = 0, d = 0, x: RegExpMatchArray | null;
+  if ((x = v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/))) [y, m, d] = [+x[1], +x[2], +x[3]];
+  else if ((x = v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/))) [m, d, y] = [+x[1], +x[2], +x[3]];
+  else if ((x = v.match(/^([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{2,4})$/i))) [m, d, y] = [MONTHS.indexOf(x[1].toLowerCase()) + 1, +x[2], +x[3]];
+  else if ((x = v.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*\.?[\s,-]+(\d{2,4})$/i))) [d, m, y] = [+x[1], MONTHS.indexOf(x[2].toLowerCase()) + 1, +x[3]];
+  else return null;
+  if (y < 100) y += 2000;
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (m < 1 || m > 12 || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
 export type PlanChangeOutcome = {
   email: string;
   employee: string;
@@ -13,6 +35,8 @@ export type PlanChangeOutcome = {
   message?: string;
   /** Plans this change ends (same leave type as the new plan). */
   replaces?: string;
+  /** The date this row takes effect. */
+  effective_date?: string;
 };
 
 /**
@@ -23,9 +47,8 @@ export type PlanChangeOutcome = {
  */
 export async function schedulePlanChanges(
   admin: SupabaseClient,
-  { date, changes, dryRun, assignedBy }: { date: string; changes: PlanChange[]; dryRun: boolean; assignedBy: string | null }
+  { date: defaultDate, changes, dryRun, assignedBy }: { date: string; changes: PlanChange[]; dryRun: boolean; assignedBy: string | null }
 ): Promise<PlanChangeOutcome[]> {
-  const before = dayBefore(date);
 
   const [{ data: plans }, { data: allocs }, users, assignments] = await Promise.all([
     admin.from("leave_plans").select("id, name"),
@@ -52,6 +75,13 @@ export async function schedulePlanChanges(
     const newName = (c.new_plan ?? "").trim();
     const out: PlanChangeOutcome = { email, employee: "", current_plan: curName, new_plan: newName, status: "error" };
     outcomes.push(out);
+
+    // Per-row date from the CSV, else the date chosen on the page.
+    const rowDate = (c.effective_date ?? "").trim();
+    const date = rowDate ? parseCsvDate(rowDate) : defaultDate;
+    if (!date) { out.message = `Can't read the date "${rowDate}" (use e.g. 2027-01-01)`; continue; }
+    out.effective_date = date;
+    const before = dayBefore(date);
 
     const user = userByEmail.get(email);
     if (!user) { out.message = "No employee with this email"; continue; }

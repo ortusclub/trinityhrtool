@@ -13,6 +13,7 @@ type Outcome = {
   status: "scheduled" | "would_schedule" | "same_plan" | "already_scheduled" | "error";
   message?: string;
   replaces?: string;
+  effective_date?: string;
 };
 type Result = {
   dry_run: boolean;
@@ -23,7 +24,7 @@ type Result = {
   errors: number;
   outcomes: Outcome[];
 };
-type Change = { email: string; current_plan: string; new_plan: string };
+type Change = { email: string; current_plan: string; new_plan: string; effective_date: string };
 
 const STATUS_LABEL: Record<Outcome["status"], string> = {
   scheduled: "Scheduled",
@@ -82,7 +83,7 @@ export function SchedulePlanChanges() {
     const rows = parseCsv(await file.text());
     const header = (rows[0] ?? []).map((h) => h.trim().toLowerCase());
     const col = (n: string) => header.indexOf(n);
-    const [ie, ic, inew] = [col("email"), col("current_plan"), col("new_plan")];
+    const [ie, ic, inew, idt] = [col("email"), col("current_plan"), col("new_plan"), col("effective_date")];
     if (ie < 0 || inew < 0) {
       setError('The CSV needs "email" and "new_plan" columns.');
       setChanges([]);
@@ -95,6 +96,7 @@ export function SchedulePlanChanges() {
         email: (r[ie] ?? "").trim(),
         current_plan: ic >= 0 ? (r[ic] ?? "").trim() : "",
         new_plan: (r[inew] ?? "").trim(),
+        effective_date: idt >= 0 ? (r[idt] ?? "").trim() : "",
       }));
     setFileName(file.name);
     setChanges(parsed);
@@ -104,8 +106,8 @@ export function SchedulePlanChanges() {
 
   const downloadSample = () => {
     const csv =
-      "email,new_plan\n" +
-      "jane@ortusclub.com,\"Annual Leave - Philippines, Y1\"\n";
+      "email,new_plan,effective_date\n" +
+      "jane@ortusclub.com,\"Annual Leave - Philippines, Y1\",2027-01-01\n";
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -133,9 +135,10 @@ export function SchedulePlanChanges() {
       <div className="space-y-4 p-6">
         <div className="rounded-lg bg-gray-50 p-4 text-xs text-gray-600">
           <p className="font-medium">CSV columns:</p>
-          <pre className="mt-1 rounded border bg-white p-2 text-[11px] text-gray-700">email,new_plan</pre>
+          <pre className="mt-1 rounded border bg-white p-2 text-[11px] text-gray-700">email,new_plan,effective_date</pre>
           <p className="mt-2">
-            Plan names must match exactly. The plan being replaced is found automatically (an optional{" "}
+            <code>effective_date</code> is optional: rows without one use the &ldquo;Effective from&rdquo; date
+            here. Plan names must match exactly. The plan being replaced is found automatically (an optional{" "}
             <code>current_plan</code> column is still accepted). You&apos;ll see a preview before anything changes.
           </p>
         </div>
@@ -194,6 +197,7 @@ export function SchedulePlanChanges() {
                 <thead className="sticky top-0 bg-gray-50 text-gray-500">
                   <tr>
                     <th className="px-3 py-2">Employee</th>
+                    <th className="px-3 py-2">From</th>
                     <th className="px-3 py-2">Replaces</th>
                     <th className="px-3 py-2">New plan</th>
                     <th className="px-3 py-2">Status</th>
@@ -206,6 +210,7 @@ export function SchedulePlanChanges() {
                         <p className="font-medium text-gray-900">{o.employee || o.email}</p>
                         {o.employee && <p className="text-gray-500">{o.email}</p>}
                       </td>
+                      <td className="px-3 py-2 whitespace-nowrap text-gray-700">{o.effective_date ?? "—"}</td>
                       <td className="px-3 py-2 text-gray-700">{o.replaces || o.current_plan || "— (adds a plan)"}</td>
                       <td className="px-3 py-2 text-gray-700">{o.new_plan}</td>
                       <td className="px-3 py-2">

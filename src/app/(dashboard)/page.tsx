@@ -370,7 +370,8 @@ export default async function DashboardPage() {
         month,
         day,
         grantType,
-        plan?.proration_method as ProrationMethod | undefined
+        plan?.proration_method as ProrationMethod | undefined,
+        user.end_date ?? null
       );
       planAllocations[a.leave_type] = (planAllocations[a.leave_type] ?? 0) + prorated;
 

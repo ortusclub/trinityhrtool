@@ -158,7 +158,7 @@ export default function LeaveRequestPage() {
       const [{ data: profile }, { data: activeCredits }, planSide] = await Promise.all([
         supabase
           .from("users")
-          .select("hire_date")
+          .select("hire_date, end_date")
           .eq("id", user.id)
           .maybeSingle(),
         supabase
@@ -199,7 +199,7 @@ export default function LeaveRequestPage() {
           hireDate,
           today
         );
-        const prorated = prorateLeave(a.days_per_year, hireDate, renewalStart, month, day, grantType, plan?.proration_method);
+        const prorated = prorateLeave(a.days_per_year, hireDate, renewalStart, month, day, grantType, plan?.proration_method, profile?.end_date ?? null);
         allocMap[a.leave_type] = (allocMap[a.leave_type] ?? 0) + prorated;
         if (!cycleStartByType[a.leave_type] || renewalStart > cycleStartByType[a.leave_type]) {
           cycleStartByType[a.leave_type] = renewalStart;

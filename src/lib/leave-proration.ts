@@ -1,4 +1,4 @@
-import { differenceInDays, differenceInMonths, parseISO } from "date-fns";
+import { addDays, differenceInDays, differenceInMonths, parseISO } from "date-fns";
 import type { GrantType, ProrationMethod } from "@/types/database";
 
 /**
@@ -78,8 +78,11 @@ export function prorateLeave(
   renewalMonth: number,
   renewalDay: number,
   grantType: GrantType = "custom",
-  prorationMethod: ProrationMethod | null | undefined = "daily"
+  prorationMethod: ProrationMethod | null | undefined = "daily",
+  endDate: string | null = null
 ): number {
+  const leaver = exitProration(annualDays, hireDate, endDate, renewalStart, renewalMonth, renewalDay, grantType, prorationMethod);
+  if (leaver !== null) return leaver;
   if (!hireDate) return annualDays;
 
   if (grantType === "anniversary") {
@@ -118,4 +121,41 @@ export function prorateLeave(
   // Snap to nearest half-day — the smallest leave-duration unit the system
   // supports. Standard half-up rounding: 1.25 → 1.5, 1.24 → 1.0.
   return Math.round(((daysRemaining / cycleLength) * annualDays) * 2) / 2;
+}
+
+/**
+ * Leavers: end dates on or after this date are prorated automatically.
+ * Earlier leavers were settled by hand with a "Last day proration" credit,
+ * so they're left alone (otherwise they'd be reduced twice).
+ */
+export const EXIT_PRORATION_FROM = "2026-12-24";
+
+/**
+ * Last-cycle proration for someone with an end date in the cycle:
+ * completed months of service in the cycle ÷ 12 × the plan's annual days,
+ * rounded to the nearest half day. Service counts from the later of hire
+ * date and cycle start. Replaces the joiner proration (a joiner who leaves
+ * in the same cycle gets months worked ÷ 12 of the full amount).
+ * Returns null when it doesn't apply.
+ */
+export function exitProration(
+  annualDays: number,
+  hireDate: string | null,
+  endDate: string | null,
+  renewalStart: string,
+  renewalMonth: number,
+  renewalDay: number,
+  grantType: GrantType,
+  prorationMethod: ProrationMethod | null | undefined
+): number | null {
+  if (!endDate || endDate < EXIT_PRORATION_FROM) return null;
+  if (grantType === "anniversary" || prorationMethod === "none") return null;
+  const start = parseISO(renewalStart);
+  const nextRenewal = new Date(start.getFullYear() + 1, renewalMonth - 1, renewalDay);
+  const end = parseISO(endDate);
+  if (end >= nextRenewal) return null; // leaves after this cycle: normal rules
+  if (endDate < renewalStart) return 0; // left before this cycle began
+  const from = hireDate && hireDate > renewalStart ? parseISO(hireDate) : start;
+  const months = Math.max(0, Math.min(12, differenceInMonths(addDays(end, 1), from)));
+  return Math.round(((months / 12) * annualDays) * 2) / 2;
 }

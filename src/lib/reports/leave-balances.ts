@@ -54,7 +54,7 @@ export async function computeLeaveBalances(
     fetchAllRows((from, to) => {
       const q = admin
         .from("users")
-        .select("id, full_name, email, department, hire_date, holiday_country");
+        .select("id, full_name, email, department, hire_date, end_date, holiday_country");
       return (includeInactive ? q : q.eq("is_active", true))
         .order("id")
         .range(from, to);
@@ -185,7 +185,8 @@ export async function computeLeaveBalances(
           month,
           day,
           plan.grant_type as GrantType,
-          plan.proration_method as ProrationMethod | undefined
+          plan.proration_method as ProrationMethod | undefined,
+          emp.end_date ?? null
         );
         const existing = buckets.get(a.leave_type);
         if (existing) {

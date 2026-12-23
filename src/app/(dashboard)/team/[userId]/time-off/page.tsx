@@ -50,7 +50,7 @@ export default async function TeamMemberTimeOffTab({
 
   const { data: user } = await supabase
     .from("users")
-    .select("id, full_name, email, hire_date, manager_id, holiday_country")
+    .select("id, full_name, email, hire_date, end_date, manager_id, holiday_country")
     .eq("id", userId)
     .single();
   if (!user) return null;
@@ -168,7 +168,8 @@ export default async function TeamMemberTimeOffTab({
         month,
         day,
         plan.grant_type,
-        plan.proration_method
+        plan.proration_method,
+        user.end_date ?? null
       );
       const existing = planBuckets.get(a.leave_type);
       if (existing) {

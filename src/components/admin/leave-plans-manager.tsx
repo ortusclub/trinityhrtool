@@ -557,7 +557,21 @@ export function LeavePlansManager({
                         {editTypes.map((key) => (
                           <div key={key} className="flex items-center gap-2 rounded-lg bg-gray-50 p-3">
                             <div className="min-w-0 flex-1">
-                              <p className="truncate text-xs text-gray-500">{leaveTypeLabel(key)}</p>
+                              <select
+                                value={key}
+                                onChange={(e) => {
+                                  const next = e.target.value;
+                                  if (next === key) return;
+                                  // Swap the type in place and carry its days over.
+                                  setEditTypes(editTypes.map((k) => (k === key ? next : k)));
+                                  setEditAllocations({ ...editAllocations, [next]: editAllocations[key] ?? 0 });
+                                }}
+                                className="w-full rounded border border-gray-300 bg-white px-2 py-1 text-xs text-gray-700 focus:border-blue-500 focus:outline-none"
+                              >
+                                {[key, ...ACTIVE_KEYS.filter((k) => k !== key && !editTypes.includes(k))].map((k) => (
+                                  <option key={k} value={k}>{leaveTypeLabel(k)}</option>
+                                ))}
+                              </select>
                               <div className="mt-1 flex items-center gap-1">
                                 <input
                                   type="number"

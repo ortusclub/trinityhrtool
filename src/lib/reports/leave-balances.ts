@@ -245,12 +245,9 @@ export async function computeLeaveBalances(
       // still reads as what they were given rather than what is left.
       const allocated =
         Math.round((ledger.available + ledger.usedDays) * 100) / 100;
-      // CTO can go negative when an earned grant is revoked after the credit
-      // has already been used. Other leave types stay clamped at zero — they
-      // never auto-revoke and a negative there would only confuse readers.
-      const rawRemaining = ledger.available;
-      const remaining =
-        leaveType === "cto" ? rawRemaining : Math.max(0, rawRemaining);
+      // Not clamped: a negative balance means more was used than allowed
+      // (e.g. -4.5 annual), which Finance needs to see for unpaid leave.
+      const remaining = ledger.available;
 
       rows.push({
         employee_id: emp.id,
@@ -263,10 +260,7 @@ export async function computeLeaveBalances(
         used_days: used,
         remaining_days: remaining,
         pending_days: ledger.pendingDays,
-        available_days:
-          leaveType === "cto"
-            ? ledger.availableAfterPending
-            : Math.max(0, ledger.availableAfterPending),
+        available_days: ledger.availableAfterPending,
         renewal_start: bucket.renewalStart,
         plan_name: Array.from(bucket.plans).join(", "),
       });

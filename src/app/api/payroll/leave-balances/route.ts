@@ -17,7 +17,8 @@ export async function GET() {
         email: r.employee_email.trim().toLowerCase(),
         allocated: r.allocated_days,
         used: r.used_days,
-        remaining: r.remaining_days,
+        // Floored at 0 as before, so the payroll app's feed is unchanged.
+        remaining: Math.max(0, r.remaining_days),
         cycleStart: r.renewal_start,
       }));
     return NextResponse.json({ balances });

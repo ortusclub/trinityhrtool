@@ -40,6 +40,9 @@ export function LeavePlansManager({
   const [newLeaveType, setNewLeaveType] = useState<string>("");
   const [newDays, setNewDays] = useState<number>(0);
   const [editAllocations, setEditAllocations] = useState<Record<string, number>>({});
+  // Leave types the plan grants while editing (add / remove / swap).
+  const [editTypes, setEditTypes] = useState<string[]>([]);
+  const [addTypeKey, setAddTypeKey] = useState("");
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editGrantType, setEditGrantType] = useState<GrantType>("custom");
@@ -122,6 +125,12 @@ export function LeavePlansManager({
       full[k] = current[k] ?? 0;
     }
     setEditAllocations(full);
+    setEditTypes(
+      ALL_LEAVE_TYPE_KEYS.filter((k) =>
+        allocations.some((a) => a.plan_id === plan.id && a.leave_type === k)
+      )
+    );
+    setAddTypeKey("");
     setEditName(plan.name);
     setEditDescription(plan.description ?? "");
     setEditGrantType(plan.grant_type);
@@ -137,21 +146,17 @@ export function LeavePlansManager({
       return;
     }
 
-    // Preserve every declared leave type — including 0-day, credit-funded ones
-    // (Birthday/CTO/Trinity) — so editing a plan never silently drops its type.
-    // Keep a type if it has days > 0 OR was already declared on the plan.
-    const existingTypes = new Set(
-      allocations.filter((a) => a.plan_id === planId).map((a) => a.leave_type)
-    );
-    const allocsToInsert = ALL_LEAVE_TYPE_KEYS
-      .filter((k) => (editAllocations[k] ?? 0) > 0 || existingTypes.has(k))
+    // Exactly the leave types listed in the editor — including 0-day,
+    // credit-funded ones (Birthday/CTO/Trinity). Types are only dropped when
+    // removed explicitly with the × button.
+    const allocsToInsert = editTypes
       .map((k) => ({
         plan_id: planId,
         leave_type: k,
         days_per_year: editAllocations[k] ?? 0,
       }));
     if (allocsToInsert.length === 0) {
-      setMessage("A plan must declare at least one leave type.");
+      setMessage("A plan must grant at least one leave type. Add one before saving.");
       return;
     }
 
@@ -542,7 +547,76 @@ export function LeavePlansManager({
                       )}
                     </div>
                   )}
-                  {visibleAllocKeys.length === 0 ? (
+                  {isEditing ? (
+                    <div className="space-y-2">
+                      <p className="text-xs font-medium text-gray-600">Leave types this plan grants</p>
+                      {editTypes.length === 0 && (
+                        <p className="text-sm italic text-gray-400">None yet — add one below.</p>
+                      )}
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                        {editTypes.map((key) => (
+                          <div key={key} className="flex items-center gap-2 rounded-lg bg-gray-50 p-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs text-gray-500">{leaveTypeLabel(key)}</p>
+                              <div className="mt-1 flex items-center gap-1">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.5"
+                                  value={editAllocations[key] ?? 0}
+                                  onChange={(e) =>
+                                    setEditAllocations({
+                                      ...editAllocations,
+                                      [key]: parseFloat(e.target.value) || 0,
+                                    })
+                                  }
+                                  className="w-24 rounded border border-gray-300 px-2 py-1.5 text-sm focus:border-blue-500 focus:outline-none"
+                                />
+                                <span className="text-xs text-gray-400">days/yr</span>
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setEditTypes(editTypes.filter((k) => k !== key))}
+                              className="rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-600"
+                              title={`Remove ${leaveTypeLabel(key)} from this plan`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                      {ACTIVE_KEYS.some((k) => !editTypes.includes(k)) && (
+                        <div className="flex items-center gap-2 pt-1">
+                          <select
+                            value={addTypeKey}
+                            onChange={(e) => setAddTypeKey(e.target.value)}
+                            className="rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                          >
+                            <option value="">Add a leave type…</option>
+                            {ACTIVE_KEYS.filter((k) => !editTypes.includes(k)).map((k) => (
+                              <option key={k} value={k}>{leaveTypeLabel(k)}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            disabled={!addTypeKey}
+                            onClick={() => {
+                              setEditTypes([...editTypes, addTypeKey]);
+                              setEditAllocations({ ...editAllocations, [addTypeKey]: editAllocations[addTypeKey] ?? 0 });
+                              setAddTypeKey("");
+                            }}
+                            className="flex items-center gap-1 rounded-lg border border-gray-300 px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            <Plus size={14} /> Add
+                          </button>
+                        </div>
+                      )}
+                      <p className="text-xs text-gray-400">
+                        Use 0 days for types funded by credits (e.g. Birthday, CTO). Changes apply when you save.
+                      </p>
+                    </div>
+                  ) : visibleAllocKeys.length === 0 ? (
                     <p className="text-sm italic text-gray-400">
                       No leave types granted yet. Click the pencil to set allocations.
                     </p>

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Check, X, Pencil } from "lucide-react";
+import { Plus, Check, X, Pencil, Trash2 } from "lucide-react";
 import type { LeaveTypeRow } from "@/lib/leave-types-registry";
 
 interface Props {
@@ -43,6 +43,27 @@ export function LeaveTypesManager({ initialTypes, usage }: Props) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed");
       return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const remove = async (t: LeaveTypeRow) => {
+    if (!confirm(`Delete ${t.label}? This can't be undone.`)) return;
+    setBusy(`del-${t.key}`);
+    setError("");
+    try {
+      const res = await fetch("/api/admin/leave-types", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: t.key }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed");
+      setTypes((prev) => prev.filter((x) => x.key !== t.key));
+      router.refresh();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed");
     } finally {
       setBusy(null);
     }
@@ -208,7 +229,17 @@ export function LeaveTypesManager({ initialTypes, usage }: Props) {
                   <td className="px-4 py-2.5 text-xs text-gray-500">
                     {usage[t.key] ? `${usage[t.key]} request${usage[t.key] === 1 ? "" : "s"}` : "—"}
                   </td>
-                  <td className="px-4 py-2.5 text-right">
+                  <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                    {!usage[t.key] && (
+                      <button
+                        onClick={() => remove(t)}
+                        disabled={busy !== null}
+                        className="mr-2 rounded p-1 align-middle text-gray-300 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+                        title="Delete (only if nothing uses it)"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                     <button
                       onClick={() => {
                         if (
@@ -233,7 +264,8 @@ export function LeaveTypesManager({ initialTypes, usage }: Props) {
           </table>
         </div>
         <p className="text-xs text-gray-500">
-          Leave types can&apos;t be deleted because requests and plans refer to them. Retire one to stop new filings.
+          A leave type can only be deleted while nothing uses it (no requests, credits or plans). Once it&apos;s in
+          use, retire it instead: nobody can file it, and its history stays.
         </p>
       </div>
     </div>

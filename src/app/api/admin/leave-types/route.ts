@@ -98,3 +98,39 @@ export async function PATCH(request: Request) {
   await syncLeaveTypes(admin, { force: true });
   return NextResponse.json({ type: data });
 }
+
+/**
+ * DELETE { key } — only for a leave type nothing uses yet (no requests,
+ * credits, plan allocations or activations). Anything in use must be retired
+ * instead, so history and balances stay intact.
+ */
+export async function DELETE(request: Request) {
+  const auth = await requireAdmin();
+  if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.status });
+  const body = await request.json().catch(() => ({}));
+  const key = String(body.key ?? "");
+  if (!key) return NextResponse.json({ error: "key is required" }, { status: 400 });
+
+  const admin = createAdminClient();
+  const uses: string[] = [];
+  for (const [table, what] of [
+    ["leave_requests", "leave request"],
+    ["leave_credits", "credit"],
+    ["leave_plan_allocations", "plan"],
+    ["employee_leave_types", "activation"],
+  ] as const) {
+    const { count, error } = await admin.from(table).select("*", { count: "exact", head: true }).eq("leave_type", key);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (count) uses.push(`${count} ${what}${count === 1 ? "" : "s"}`);
+  }
+  if (uses.length > 0) {
+    return NextResponse.json(
+      { error: `Can't delete: it's used by ${uses.join(", ")}. Retire it instead, or remove it from those first.` },
+      { status: 409 }
+    );
+  }
+  const { error } = await admin.from("leave_types").delete().eq("key", key);
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  await syncLeaveTypes(admin, { force: true });
+  return NextResponse.json({ ok: true });
+}

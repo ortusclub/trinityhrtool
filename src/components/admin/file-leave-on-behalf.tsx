@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, Save, X } from "lucide-react";
 import { UNIVERSAL_LEAVE_TYPES, LEAVE_TYPE_LABELS } from "@/lib/constants";
+import { activeOn, todayLocal } from "@/lib/leave-plan-dates";
 
 interface Employee {
   id: string;
@@ -59,10 +60,10 @@ export function FileLeaveOnBehalf({ employees }: { employees: Employee[] }) {
     const supabase = createClient();
     const [{ data: activatedRows }, { data: planRows }] = await Promise.all([
       supabase.from("employee_leave_types").select("leave_type").eq("employee_id", id),
-      supabase.from("employee_leave_plans").select("plan_id").eq("employee_id", id),
+      supabase.from("employee_leave_plans").select("plan_id, effective_from, effective_to").eq("employee_id", id),
     ]);
     const activated = (activatedRows ?? []).map((d) => d.leave_type);
-    const planIds = (planRows ?? []).map((p) => p.plan_id);
+    const planIds = activeOn(planRows, todayLocal()).map((p) => p.plan_id);
     let planTypes: string[] = [];
     if (planIds.length > 0) {
       const { data: allocRows } = await supabase

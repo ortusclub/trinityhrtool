@@ -5,6 +5,7 @@ import { buildHolidaySet } from "@/lib/leave-days";
 import { buildLeaveLedger, type CreditRow } from "@/lib/leave-ledger";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
 import type { GrantType, ProrationMethod } from "@/types/database";
+import { activeOn } from "@/lib/leave-plan-dates";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -76,7 +77,7 @@ export async function computeLeaveBalances(
     fetchAllRows((from, to) =>
       admin
         .from("employee_leave_plans")
-        .select("employee_id, plan_id")
+        .select("employee_id, plan_id, effective_from, effective_to")
         .order("id")
         .range(from, to)
     ),
@@ -155,7 +156,9 @@ export async function computeLeaveBalances(
     allocsByPlan.get(a.plan_id)!.push(a);
   }
   const planIdsByEmp = new Map<string, string[]>();
-  for (const a of assignments ?? []) {
+  // Only the plans that apply on the day being computed (today, or Dec 31
+  // for a past-year snapshot) — dated assignments switch cleanly.
+  for (const a of activeOn(assignments as any[], today)) {
     if (!planIdsByEmp.has(a.employee_id)) planIdsByEmp.set(a.employee_id, []);
     planIdsByEmp.get(a.employee_id)!.push(a.plan_id);
   }

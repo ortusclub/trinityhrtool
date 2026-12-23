@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, UsersRound } from "lucide-react";
 import { UserAvatar } from "@/components/shared/user-avatar";
 import { displayName } from "@/lib/utils";
+import { todayLocal } from "@/lib/leave-plan-dates";
 
 export default async function PlanAssigneesPage({
   params,
@@ -23,7 +24,7 @@ export default async function PlanAssigneesPage({
     supabase
       .from("employee_leave_plans")
       .select(
-        "user:users!employee_leave_plans_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, avatar_url, is_active)"
+        "effective_from, effective_to, user:users!employee_leave_plans_employee_id_fkey(id, full_name, preferred_name, first_name, last_name, email, department, avatar_url, is_active)"
       )
       .eq("plan_id", planId),
   ]);
@@ -55,12 +56,21 @@ export default async function PlanAssigneesPage({
   };
   // Supabase has returned this embed as both a single object and as a
   // single-element array depending on version / inference; tolerate both.
-  type RawAssignment = { user: JoinedUser | JoinedUser[] | null };
+  type RawAssignment = {
+    effective_from: string | null;
+    effective_to: string | null;
+    user: JoinedUser | JoinedUser[] | null;
+  };
+  type DatedUser = JoinedUser & { effective_from: string | null; effective_to: string | null };
   const users = ((assignments ?? []) as unknown as RawAssignment[])
-    .map((a) => (Array.isArray(a.user) ? (a.user[0] ?? null) : a.user))
-    .filter((u): u is JoinedUser => u !== null)
+    .map((a) => {
+      const u = Array.isArray(a.user) ? (a.user[0] ?? null) : a.user;
+      return u ? ({ ...u, effective_from: a.effective_from, effective_to: a.effective_to } as DatedUser) : null;
+    })
+    .filter((u): u is DatedUser => u !== null)
     .sort((a, b) => displayName(a).localeCompare(displayName(b)));
 
+  const today = todayLocal();
   const active = users.filter((u) => u.is_active);
   const inactive = users.filter((u) => !u.is_active);
 
@@ -112,6 +122,16 @@ export default async function PlanAssigneesPage({
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-gray-900">
                       {displayName(u)}
+                      {u.effective_from && u.effective_from > today && (
+                        <span className="ml-2 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-blue-700">
+                          Starts {formatPlanDate(u.effective_from)}
+                        </span>
+                      )}
+                      {u.effective_to && (
+                        <span className="ml-2 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-amber-700">
+                          {u.effective_to < today ? "Ended" : "Ends"} {formatPlanDate(u.effective_to)}
+                        </span>
+                      )}
                       {!u.is_active && (
                         <span className="ml-2 rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-gray-500">
                           Inactive
@@ -131,4 +151,14 @@ export default async function PlanAssigneesPage({
       )}
     </div>
   );
+}
+
+function formatPlanDate(d: string): string {
+  const [y, m, day] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }

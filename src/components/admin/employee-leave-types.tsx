@@ -6,6 +6,7 @@ import { X, Check, Loader2, Plus, Trash2 } from "lucide-react";
 import { LEAVE_TYPES, ACTIVATABLE_LEAVE_TYPES } from "@/lib/constants";
 import type { User, LeavePlan } from "@/types/database";
 import { displayName } from "@/lib/utils";
+import { dayBefore, planActiveOn, todayLocal } from "@/lib/leave-plan-dates";
 
 interface Props {
   user: User;
@@ -16,7 +17,19 @@ interface PlanWithName {
   id: string;
   plan_id: string;
   plan_name: string;
+  effective_from: string | null;
+  effective_to: string | null;
 }
+
+const fmtDate = (d: string) => {
+  const [y, m, day] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, day)).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+};
 
 export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
   const [activated, setActivated] = useState<Set<string>>(new Set());
@@ -37,7 +50,7 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
           .eq("employee_id", user.id),
         supabase
           .from("employee_leave_plans")
-          .select("id, plan_id, plan:leave_plans!employee_leave_plans_plan_id_fkey(name)")
+          .select("id, plan_id, effective_from, effective_to, plan:leave_plans!employee_leave_plans_plan_id_fkey(name)")
           .eq("employee_id", user.id),
         supabase
           .from("leave_plans")
@@ -51,6 +64,8 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
           id: ep.id,
           plan_id: ep.plan_id,
           plan_name: ep.plan?.name ?? "Unknown",
+          effective_from: ep.effective_from ?? null,
+          effective_to: ep.effective_to ?? null,
         }))
       );
       setAllPlans(plans ?? []);
@@ -109,7 +124,7 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
       const plan = allPlans.find((p) => p.id === selectedPlanId);
       setAssignedPlans((prev) => [
         ...prev,
-        { id: data.id, plan_id: data.plan_id, plan_name: plan?.name ?? "Unknown" },
+        { id: data.id, plan_id: data.plan_id, plan_name: plan?.name ?? "Unknown", effective_from: null, effective_to: null },
       ]);
     }
 
@@ -118,16 +133,37 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
     setSaving(null);
   };
 
-  const removePlan = async (empPlanId: string) => {
-    setSaving(`remove-${empPlanId}`);
+  const removePlan = async (ap: PlanWithName) => {
+    setSaving(`remove-${ap.id}`);
+    if (ap.effective_from && ap.effective_from > today) {
+      // Scheduled change: undo it (drops the future plan and reopens the
+      // plan that was set to end the day before).
+      const res = await fetch("/api/admin/schedule-plan-changes", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ employee_id: user.id, effective_date: ap.effective_from }),
+      });
+      if (res.ok) {
+        const dayBeforeStart = dayBefore(ap.effective_from);
+        setAssignedPlans((prev) =>
+          prev
+            .filter((p) => p.effective_from !== ap.effective_from)
+            .map((p) => (p.effective_to === dayBeforeStart ? { ...p, effective_to: null } : p))
+        );
+      }
+      setSaving(null);
+      return;
+    }
     const supabase = createClient();
-    await supabase.from("employee_leave_plans").delete().eq("id", empPlanId);
-    setAssignedPlans((prev) => prev.filter((p) => p.id !== empPlanId));
+    await supabase.from("employee_leave_plans").delete().eq("id", ap.id);
+    setAssignedPlans((prev) => prev.filter((p) => p.id !== ap.id));
     setSaving(null);
   };
 
+  const today = todayLocal();
+
   const unassignedPlans = allPlans.filter(
-    (p) => !assignedPlans.some((ap) => ap.plan_id === p.id)
+    (p) => !assignedPlans.some((ap) => ap.plan_id === p.id && planActiveOn(ap, today))
   );
 
   return (
@@ -174,12 +210,29 @@ export function EmployeeLeaveTypesModal({ user, onClose }: Props) {
                       key={ap.id}
                       className="flex items-center justify-between rounded-lg border border-gray-200 px-4 py-2.5"
                     >
-                      <span className="text-sm font-medium text-gray-700">{ap.plan_name}</span>
+                      <span className="min-w-0">
+                        <span className={`block text-sm font-medium ${ap.effective_to && ap.effective_to < today ? "text-gray-400" : "text-gray-700"}`}>
+                          {ap.plan_name}
+                        </span>
+                        {(ap.effective_from || ap.effective_to) && (
+                          <span className="block text-xs text-gray-500">
+                            {ap.effective_from && ap.effective_from > today
+                              ? `Starts ${fmtDate(ap.effective_from)}`
+                              : ap.effective_from
+                                ? `From ${fmtDate(ap.effective_from)}`
+                                : ""}
+                            {ap.effective_from && ap.effective_to ? " · " : ""}
+                            {ap.effective_to
+                              ? `${ap.effective_to < today ? "Ended" : "Ends"} ${fmtDate(ap.effective_to)}`
+                              : ""}
+                          </span>
+                        )}
+                      </span>
                       <button
-                        onClick={() => removePlan(ap.id)}
+                        onClick={() => removePlan(ap)}
                         disabled={saving === `remove-${ap.id}`}
                         className="rounded p-1 text-red-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                        title="Remove plan"
+                        title={ap.effective_from && ap.effective_from > today ? "Undo scheduled change" : "Remove plan"}
                       >
                         <Trash2 size={14} />
                       </button>

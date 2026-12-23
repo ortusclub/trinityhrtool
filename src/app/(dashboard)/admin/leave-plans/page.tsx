@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { LeavePlansManager } from "@/components/admin/leave-plans-manager";
 import Link from "next/link";
 import { UsersRound } from "lucide-react";
+import { activeOn, todayLocal } from "@/lib/leave-plan-dates";
 
 export default async function LeavePlansPage() {
   await requireRole("hr_admin");
@@ -12,10 +13,11 @@ export default async function LeavePlansPage() {
     await Promise.all([
       supabase.from("leave_plans").select("*").order("name"),
       supabase.from("leave_plan_allocations").select("*"),
-      supabase.from("employee_leave_plans").select("plan_id"),
+      supabase.from("employee_leave_plans").select("plan_id, effective_from, effective_to"),
     ]);
+  // Count only assignments in effect today (scheduled/ended ones excluded).
   const counts: Record<string, number> = {};
-  for (const a of assignments ?? []) {
+  for (const a of activeOn(assignments, todayLocal())) {
     counts[a.plan_id] = (counts[a.plan_id] ?? 0) + 1;
   }
 

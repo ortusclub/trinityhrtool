@@ -12,6 +12,7 @@ import { TimeOffCalendar } from "./calendar";
 import { LeaveRequestForm } from "@/components/profile/leave-request-form";
 import { LeavePlansEditor } from "@/components/profile/leave-plans-editor";
 import { LeaveBalanceCard } from "@/components/profile/leave-balance-card";
+import { activeOn } from "@/lib/leave-plan-dates";
 
 type LeaveLite = Pick<
   LeaveRequest,
@@ -70,7 +71,7 @@ export default async function TeamMemberTimeOffTab({
   ] = await Promise.all([
     supabase
       .from("employee_leave_plans")
-      .select("plan_id, plan:leave_plans(id, name, description, grant_type, renewal_month, renewal_day, proration_method)")
+      .select("plan_id, effective_from, effective_to, plan:leave_plans(id, name, description, grant_type, renewal_month, renewal_day, proration_method)")
       .eq("employee_id", userId),
     supabase
       .from("leave_requests")
@@ -104,6 +105,8 @@ export default async function TeamMemberTimeOffTab({
 
   type PlanRow = {
     plan_id: string;
+    effective_from?: string | null;
+    effective_to?: string | null;
     plan: {
       id: string;
       name: string;
@@ -114,7 +117,7 @@ export default async function TeamMemberTimeOffTab({
       proration_method?: ProrationMethod;
     } | null;
   };
-  const planAssignments = ((assignments ?? []) as unknown as PlanRow[]).filter(
+  const planAssignments = activeOn((assignments ?? []) as unknown as PlanRow[], today).filter(
     (a) => a.plan !== null
   );
   const planIds = planAssignments.map((a) => a.plan_id);

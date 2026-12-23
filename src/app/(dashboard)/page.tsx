@@ -36,6 +36,7 @@ import {
 import type { GrantType, ProrationMethod } from "@/types/database";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Highlight } from "@/components/brand/highlight";
+import { activeOn } from "@/lib/leave-plan-dates";
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
@@ -202,10 +203,10 @@ export default async function DashboardPage() {
       .select("leave_type")
       .eq("employee_id", user.id),
 
-    // My assigned leave plans
+    // My assigned leave plans (dated ones filtered to today below)
     supabase
       .from("employee_leave_plans")
-      .select("plan_id")
+      .select("plan_id, effective_from, effective_to")
       .eq("employee_id", user.id),
 
     // My leave credits (admin-issued plus auto-granted from approved
@@ -328,7 +329,7 @@ export default async function DashboardPage() {
   const myLeaveTypes = [...UNIVERSAL_LEAVE_TYPES, ...myActivatedTypes];
 
   // Fetch allocations from all assigned plans and sum per leave type
-  const assignedPlanIds = (myAssignedPlans.data ?? []).map((p) => p.plan_id);
+  const assignedPlanIds = activeOn(myAssignedPlans.data, today).map((p) => p.plan_id);
   // Earned CTO (auto-granted from approved holiday-work) is a balance even
   // when the user has no leave plan.
   const hasPlan =

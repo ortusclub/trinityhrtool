@@ -1,6 +1,7 @@
 import { requireRole } from "@/lib/auth/helpers";
 import { createClient } from "@/lib/supabase/server";
 import { BulkPlanAssign } from "@/components/admin/bulk-plan-assign";
+import { SchedulePlanChanges } from "@/components/admin/schedule-plan-changes";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 
@@ -41,7 +42,10 @@ export default async function BulkAssignPage() {
           first.
         </div>
       ) : (
-        <BulkPlanAssign plans={plans ?? []} users={users ?? []} />
+        <>
+          <SchedulePlanChanges />
+          <BulkPlanAssign plans={plans ?? []} users={users ?? []} />
+        </>
       )}
     </div>
   );

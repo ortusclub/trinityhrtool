@@ -12,6 +12,7 @@ import { buildHolidaySet, countLeaveDays, countLeaveDaysInCycle } from "@/lib/le
 import { buildLeaveLedger } from "@/lib/leave-ledger";
 import { checkLeaveOverlap, type OverlapLeave } from "@/lib/leave-overlap";
 import type { GrantType, ProrationMethod } from "@/types/database";
+import { activeOn, todayLocal } from "@/lib/leave-plan-dates";
 
 interface BalanceWarning {
   remaining: number;
@@ -106,7 +107,7 @@ export default function LeaveRequestPage() {
           .eq("employee_id", user.id),
         supabase
           .from("employee_leave_plans")
-          .select("plan_id")
+          .select("plan_id, effective_from, effective_to")
           .eq("employee_id", user.id),
         supabase
           .from("leave_requests")
@@ -149,7 +150,7 @@ export default function LeaveRequestPage() {
       const used: Record<string, number> = {};
       const held: Record<string, number> = {};
 
-      const planIds = (assignedPlans ?? []).map((p) => p.plan_id);
+      const planIds = activeOn(assignedPlans, todayLocal()).map((p) => p.plan_id);
       const now = new Date();
       const today = now.toISOString().split("T")[0];
 

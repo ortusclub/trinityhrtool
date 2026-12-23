@@ -598,17 +598,17 @@ export const SOURCES: SourceDef[] = [
         id: "cycle",
         label: "Cycle",
         type: "select",
-        options: [
-          { value: "current", label: "Current cycle" },
-          // Past years, newest first — app data starts in 2026.
-          ...Array.from(
-            { length: Math.max(0, new Date().getFullYear() - 2026) },
-            (_, i) => {
-              const y = new Date().getFullYear() - 1 - i;
-              return { value: String(y), label: `${y} (as of Dec 31, ${y})` };
-            }
-          ),
-        ],
+        // Every year by name, newest first (app data starts in 2026). The
+        // current year keeps the value "current" so saved reports still work.
+        options: Array.from(
+          { length: new Date().getFullYear() - 2026 + 1 },
+          (_, i) => {
+            const y = new Date().getFullYear() - i;
+            return i === 0
+              ? { value: "current", label: `${y} (current year, as of today)` }
+              : { value: String(y), label: `${y} (as of Dec 31, ${y})` };
+          }
+        ),
       },
     ],
     applyFilter: (q) => q,

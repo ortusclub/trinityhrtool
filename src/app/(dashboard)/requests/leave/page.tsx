@@ -39,6 +39,8 @@ export default function LeaveRequestPage() {
 
   const [planAllocations, setPlanAllocations] = useState<Record<string, number>>({});
   const [usedDays, setUsedDays] = useState<Record<string, number>>({});
+  // Days held by pending requests: not charged yet, but not available either.
+  const [heldDays, setHeldDays] = useState<Record<string, number>>({});
   const [holidaySet, setHolidaySet] = useState<Set<string>>(new Set());
   // Current cycle window per leave type — a request straddling the end of it
   // only draws this cycle's balance for the days before the boundary.
@@ -108,9 +110,9 @@ export default function LeaveRequestPage() {
           .eq("employee_id", user.id),
         supabase
           .from("leave_requests")
-          .select("leave_type, start_date, end_date, leave_duration")
+          .select("leave_type, start_date, end_date, leave_duration, status")
           .eq("employee_id", user.id)
-          .eq("status", "approved")
+          .in("status", ["approved", "pending"])
           .gte("start_date", `${new Date().getFullYear() - 1}-01-01`),
         supabase
           .from("users")
@@ -145,6 +147,7 @@ export default function LeaveRequestPage() {
       // ledger (leave-ledger.ts). Counting from a fixed prior-year floor here
       // double-charged leaves that started in the previous cycle.
       const used: Record<string, number> = {};
+      const held: Record<string, number> = {};
 
       const planIds = (assignedPlans ?? []).map((p) => p.plan_id);
       const now = new Date();
@@ -232,11 +235,13 @@ export default function LeaveRequestPage() {
           today,
         });
         used[type] = ledger.usedDays;
+        held[type] = ledger.pendingDays;
         // planAllocations drives the "remaining = allocated − used" maths in
         // checkBalance, so feed it the ledger's own total.
         allocMap[type] = Math.round((ledger.available + ledger.usedDays) * 100) / 100;
       }
       setUsedDays(used);
+      setHeldDays(held);
 
       const hasAnyBalance =
         planIds.length > 0 || (activeCredits?.length ?? 0) > 0;
@@ -301,7 +306,9 @@ export default function LeaveRequestPage() {
 
     const allocated = planAllocations[form.leave_type] ?? 0;
     const used = usedDays[form.leave_type] ?? 0;
-    const remaining = allocated - used;
+    // Pending requests are held against the balance, so two requests that
+    // each fit on their own can't add up to more than they have.
+    const remaining = Math.round((allocated - used - (heldDays[form.leave_type] ?? 0)) * 100) / 100;
     const newBalance = remaining - requestDays;
 
     if (newBalance <= 0) {
@@ -309,7 +316,7 @@ export default function LeaveRequestPage() {
     } else {
       setBalanceWarning(null);
     }
-  }, [form.leave_type, form.start_date, form.end_date, form.leave_duration, isHalfDay, hasPlan, planAllocations, usedDays, holidaySet, cycleWindow]);
+  }, [form.leave_type, form.start_date, form.end_date, form.leave_duration, isHalfDay, hasPlan, planAllocations, usedDays, heldDays, holidaySet, cycleWindow]);
 
   useEffect(() => {
     checkBalance();
@@ -487,7 +494,10 @@ export default function LeaveRequestPage() {
           )}
           {hasPlan && form.leave_type && !loadingTypes && (
             <p className="mt-1 text-xs text-gray-500">
-              {Math.round(((planAllocations[form.leave_type] ?? 0) - (usedDays[form.leave_type] ?? 0)) * 100) / 100} day(s) available
+              {Math.round(((planAllocations[form.leave_type] ?? 0) - (usedDays[form.leave_type] ?? 0) - (heldDays[form.leave_type] ?? 0)) * 100) / 100} day(s) available
+              {(heldDays[form.leave_type] ?? 0) > 0 && (
+                <span className="text-amber-600"> ({heldDays[form.leave_type]} on hold for pending requests)</span>
+              )}
             </p>
           )}
         </div>
@@ -752,7 +762,7 @@ export default function LeaveRequestPage() {
                   </>
                 )}
                 <p className="mt-1 text-xs text-red-500">
-                  Current balance: {balanceWarning.remaining} / {balanceWarning.allocated} day{balanceWarning.allocated !== 1 ? "s" : ""}
+                  Available (after pending requests): {balanceWarning.remaining} / {balanceWarning.allocated} day{balanceWarning.allocated !== 1 ? "s" : ""}
                 </p>
               </div>
             </div>

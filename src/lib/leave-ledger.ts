@@ -8,11 +8,18 @@ export type LedgerEntry = {
   kind: "allocation" | "credit" | "leave";
 };
 
+export type PendingHold = { start_date: string; end_date: string; leave_duration: string; days: number };
+
 export type LeaveBalance = {
-  available: number;
+  available: number; // confirmed balance: approved leave only
   usedDays: number;
   usedCount: number; // number of distinct leave events
   entries: LedgerEntry[];
+  // Pending requests, held against the balance like a card's pending
+  // transactions: not charged yet, but not available to file again either.
+  pendingDays: number;
+  pending: PendingHold[];
+  availableAfterPending: number;
 };
 
 export type CreditRow = {
@@ -151,6 +158,20 @@ export function buildLeaveLedger(args: {
     });
   }
 
+  // Pending requests: counted the same way as approved leave, but kept out
+  // of the running balance (they're a hold, not a charge).
+  let pendingDays = 0;
+  const pending: PendingHold[] = [];
+  for (const l of leaves) {
+    if (l.leave_type !== leaveType || l.status !== "pending") continue;
+    if (!overlapsCycle(l, cycleStart, cycleEnd)) continue;
+    const days = countLeaveDaysInCycle(l, holidays, cycleStart, cycleEnd);
+    if (days === 0) continue;
+    pendingDays += days;
+    pending.push({ start_date: l.start_date, end_date: l.end_date, leave_duration: l.leave_duration, days: r2(days) });
+  }
+  pending.sort((a, b) => (a.start_date < b.start_date ? -1 : 1));
+
   // Use-it-or-lose-it: leaves draw down expiring credits first, so only the
   // unused remainder of expired credits is forfeited. Deducting it makes a
   // fully-used credit net to zero (instead of going negative) while an unused
@@ -174,5 +195,13 @@ export function buildLeaveLedger(args: {
     e.running = running;
   }
 
-  return { available: running, usedDays: r2(usedDays), usedCount, entries };
+  return {
+    available: running,
+    usedDays: r2(usedDays),
+    usedCount,
+    entries,
+    pendingDays: r2(pendingDays),
+    pending,
+    availableAfterPending: r2(running - pendingDays),
+  };
 }

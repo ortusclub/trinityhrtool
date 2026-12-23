@@ -21,7 +21,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
  */
 export async function checkCappedLeave(
   admin: SupabaseClient,
-  req: { employee_id: string; leave_type: string; start_date: string; end_date: string | null; leave_duration: string | null }
+  req: { employee_id: string; leave_type: string; start_date: string; end_date: string | null; leave_duration: string | null },
+  // Set when checking an existing PENDING request (i.e. approving it): it's
+  // already among the held days, so don't count it twice.
+  { isPendingItself = false }: { isPendingItself?: boolean } = {}
 ): Promise<CapCheck> {
   if (!CAPPED_LEAVE_TYPES.includes(req.leave_type)) return { ok: true };
   const half = req.leave_duration === "half_day";
@@ -32,7 +35,8 @@ export async function checkCappedLeave(
     admin.from("users").select("holiday_country").eq("id", req.employee_id).maybeSingle(),
   ]);
   const row = rows.find((x) => x.employee_id === req.employee_id && x.leave_type === req.leave_type);
-  const remaining = row ? r2(row.allocated_days - row.used_days) : 0;
+  const balance = row ? r2(row.allocated_days - row.used_days) : 0;
+  const held = row?.pending_days ?? 0;
 
   const { data: hol } = emp?.holiday_country
     ? await admin.from("holidays").select("date, is_recurring").eq("country", emp.holiday_country)
@@ -50,13 +54,18 @@ export async function checkCappedLeave(
         ? 0.5
         : countLeaveDays(req.start_date, end, holidays)
   );
+  // Other pending requests are held against the balance, like a bank's
+  // pending transactions.
+  const otherHeld = isPendingItself ? Math.max(0, held - requestDays) : held;
+  const remaining = r2(balance - otherHeld);
   if (requestDays <= remaining + 1e-9) return { ok: true };
 
   const label = LEAVE_TYPE_LABELS[req.leave_type] ?? req.leave_type;
   const days = (n: number) => `${n} day${n === 1 ? "" : "s"}`;
+  const holdNote = otherHeld > 0 ? ` (${days(r2(otherHeld))} already on hold for other pending requests)` : "";
   const message =
     remaining > 0
-      ? `Only ${days(remaining)} of ${label} left, but this request is ${days(requestDays)}. ${label} can't go negative: file ${days(remaining)} as ${label} and the rest as Annual Leave.`
-      : `No ${label} left, and ${label} can't go negative. File this as Annual Leave instead.`;
+      ? `Only ${days(remaining)} of ${label} left, but this request is ${days(requestDays)}. ${label} can't go negative: file ${days(remaining)} as ${label} and the rest as Annual Leave.${holdNote}`
+      : `No ${label} left, and ${label} can't go negative. File this as Annual Leave instead.${holdNote}`;
   return { ok: false, remaining, requestDays, label, message };
 }

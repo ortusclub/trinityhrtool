@@ -209,6 +209,8 @@ export default async function TeamMemberTimeOffTab({
       usedDays: ledger.usedDays,
       usedCount: ledger.usedCount,
       entries: ledger.entries,
+      pendingDays: ledger.pendingDays,
+      pending: ledger.pending,
       renewalStart: cycleStart,
     };
   });
@@ -281,6 +283,8 @@ export default async function TeamMemberTimeOffTab({
                   usedDays={b.usedDays}
                   usedCount={b.usedCount}
                   entries={b.entries}
+                  pendingDays={b.pendingDays}
+                  pending={b.pending}
                 />
               ))}
             </div>

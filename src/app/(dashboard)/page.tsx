@@ -145,12 +145,13 @@ export default async function DashboardPage() {
       ? teamCount(supabase.from("attendance_flags")).eq("acknowledged", false)
       : zeroCount,
 
-    // My approved leaves (past 2 years to cover any renewal date)
+    // My approved + pending leaves (past 2 years to cover any renewal date).
+    // Approved are charged; pending show as a hold on the balance.
     supabase
       .from("leave_requests")
-      .select("leave_type, start_date, end_date, leave_duration")
+      .select("leave_type, start_date, end_date, leave_duration, status")
       .eq("employee_id", user.id)
-      .eq("status", "approved")
+      .in("status", ["approved", "pending"])
       .gte("start_date", `${now.getFullYear() - 1}-01-01`),
 
     // My upcoming approved leaves
@@ -414,6 +415,7 @@ export default async function DashboardPage() {
   // was granted, used, then expired showed as a negative balance.
   const leaveUsed: Record<string, number> = {};
   const leaveAvailable: Record<string, number> = {};
+  const leavePending: Record<string, number> = {};
   for (const key of displayedLeaveTypes) {
     const cycleStart = leaveTypeRenewalStart[key] ?? yearStart;
     const ledger = buildLeaveLedger({
@@ -428,6 +430,7 @@ export default async function DashboardPage() {
     });
     leaveUsed[key] = ledger.usedDays;
     leaveAvailable[key] = ledger.available;
+    leavePending[key] = ledger.pendingDays;
   }
 
   // --- Who's Out ---
@@ -801,7 +804,10 @@ export default async function DashboardPage() {
               {displayedLeaveTypes.map((key) => {
                 const label = leaveTypeLabels[key] ?? key;
                 const used = leaveUsed[key] ?? 0;
-                const available = leaveAvailable[key] ?? 0;
+                const balance = leaveAvailable[key] ?? 0;
+                const onHold = leavePending[key] ?? 0;
+                // Like a bank's available balance: pending requests are held.
+                const available = Math.round((balance - onHold) * 100) / 100;
 
                 return (
                   <div key={key} className="rounded-lg bg-gray-50 p-3">
@@ -812,6 +818,11 @@ export default async function DashboardPage() {
                           {available}
                           <span className="ml-1 text-xs font-normal text-gray-400">available</span>
                         </p>
+                        {onHold > 0 && (
+                          <p className="text-[10px] font-medium text-amber-600">
+                            {onHold} on hold (pending) · balance {balance}
+                          </p>
+                        )}
                         {used > 0 && (
                           <p className="text-[10px] text-gray-400">{used} used this cycle</p>
                         )}

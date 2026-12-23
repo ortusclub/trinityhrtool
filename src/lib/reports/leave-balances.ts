@@ -18,6 +18,10 @@ export type LeaveBalanceRow = {
   allocated_days: number;
   used_days: number;
   remaining_days: number;
+  // Pending requests held against the balance (not charged yet).
+  pending_days: number;
+  // What's left if every pending request is approved.
+  available_days: number;
   renewal_start: string;
   plan_name: string;
 };
@@ -71,8 +75,10 @@ export async function computeLeaveBalances(
     fetchAllRows((from, to) =>
       admin
         .from("leave_requests")
-        .select("employee_id, leave_type, start_date, end_date, leave_duration")
-        .eq("status", "approved")
+        // Pending too: the ledger charges approved leave only and shows
+        // pending as a separate hold.
+        .select("employee_id, leave_type, start_date, end_date, leave_duration, status")
+        .in("status", ["approved", "pending"])
         .order("id")
         .range(from, to)
     ),
@@ -256,6 +262,11 @@ export async function computeLeaveBalances(
         allocated_days: allocated,
         used_days: used,
         remaining_days: remaining,
+        pending_days: ledger.pendingDays,
+        available_days:
+          leaveType === "cto"
+            ? ledger.availableAfterPending
+            : Math.max(0, ledger.availableAfterPending),
         renewal_start: bucket.renewalStart,
         plan_name: Array.from(bucket.plans).join(", "),
       });

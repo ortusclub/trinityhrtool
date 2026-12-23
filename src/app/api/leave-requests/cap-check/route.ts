@@ -15,11 +15,11 @@ export async function POST(request: Request) {
 
   const admin = createAdminClient();
   const body = await request.json().catch(() => ({}));
-  let req: { employee_id: string; leave_type: string; start_date: string; end_date: string | null; leave_duration: string | null };
+  let req: { employee_id: string; leave_type: string; start_date: string; end_date: string | null; leave_duration: string | null; status?: string };
   if (body.id) {
     const { data } = await admin
       .from("leave_requests")
-      .select("employee_id, leave_type, start_date, end_date, leave_duration")
+      .select("employee_id, leave_type, start_date, end_date, leave_duration, status")
       .eq("id", body.id)
       .maybeSingle();
     if (!data) return NextResponse.json({ error: "Leave not found" }, { status: 404 });
@@ -38,5 +38,5 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
   }
-  return NextResponse.json(await checkCappedLeave(admin, req));
+  return NextResponse.json(await checkCappedLeave(admin, req, { isPendingItself: req.status === "pending" }));
 }

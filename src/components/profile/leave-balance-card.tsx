@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { format, parseISO } from "date-fns";
-import type { LedgerEntry } from "@/lib/leave-ledger";
+import type { LedgerEntry, PendingHold } from "@/lib/leave-ledger";
 
 interface Props {
   label: string;
@@ -11,10 +11,18 @@ interface Props {
   usedDays: number;
   usedCount: number;
   entries: LedgerEntry[];
+  pendingDays?: number;
+  pending?: PendingHold[];
 }
 
-export function LeaveBalanceCard({ label, available, usedDays, entries }: Props) {
+export function LeaveBalanceCard({ label, available: balance, usedDays, entries, pendingDays = 0, pending = [] }: Props) {
   const [open, setOpen] = useState(false);
+  // Like a bank's available balance: pending requests are held, not charged.
+  const available = Math.round((balance - pendingDays) * 100) / 100;
+  const range = (p: PendingHold) =>
+    p.start_date === p.end_date || p.leave_duration === "half_day"
+      ? format(parseISO(p.start_date), "MMM d")
+      : `${format(parseISO(p.start_date), "MMM d")} → ${format(parseISO(p.end_date), "MMM d")}`;
 
   return (
     <>
@@ -30,6 +38,11 @@ export function LeaveBalanceCard({ label, available, usedDays, entries }: Props)
           </span>
           <span className="text-xs text-gray-500">available</span>
         </div>
+        {pendingDays > 0 && (
+          <p className="mt-1 text-[11px] font-medium text-amber-600">
+            {pendingDays} on hold (pending) · balance {balance}
+          </p>
+        )}
         <p className="mt-2 text-[11px] text-gray-400">
           {usedDays} day{usedDays === 1 ? "" : "s"} used · tap for history
         </p>
@@ -79,6 +92,20 @@ export function LeaveBalanceCard({ label, available, usedDays, entries }: Props)
                         </td>
                       </tr>
                     ))}
+                    {pending.map((p, i) => (
+                      <tr key={`p${i}`} className="bg-amber-50/60">
+                        <td className="whitespace-nowrap px-5 py-2.5 text-xs text-amber-700">
+                          {format(parseISO(p.start_date), "MMM d")}
+                        </td>
+                        <td className="px-2 py-2.5 text-amber-800">
+                          Pending approval ({range(p)}){p.leave_duration === "half_day" ? " · half day" : ""}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-2.5 text-right font-medium text-amber-700">
+                          −{p.days}
+                        </td>
+                        <td className="whitespace-nowrap px-5 py-2.5 text-right text-xs text-amber-700">on hold</td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               )}
@@ -89,7 +116,7 @@ export function LeaveBalanceCard({ label, available, usedDays, entries }: Props)
                 {usedDays} day{usedDays === 1 ? "" : "s"} used
               </span>
               <span className="text-sm font-semibold text-gray-900">
-                Available: {available}
+                {pendingDays > 0 ? `Balance ${balance} · ${pendingDays} on hold · Available ${available}` : `Available: ${available}`}
               </span>
             </div>
           </div>

@@ -41,7 +41,9 @@ export type LeaveType =
   | "trinity"
   | "maternity_paternity"
   | "solo_parent"
-  | "bereavement";
+  | "bereavement"
+  // Custom types added by HR on the Leave page (leave_types table).
+  | (string & {});
 export type LeaveStatus = "pending" | "approved" | "rejected" | "cancelled";
 export type HolidayCountry = "PH" | "XK" | "IT" | "AE" | "US" | "KR";
 export type EmploymentType = "employee" | "consultant";

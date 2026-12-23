@@ -43,6 +43,31 @@ export const LEAVE_TYPE_LABELS: Record<string, string> = Object.fromEntries(
   Object.entries(LEAVE_TYPES).map(([k, v]) => [k, v.label])
 );
 
+/**
+ * Leave types that can't go below zero (filing/approval is refused past the
+ * balance). Built-in default; HR can change it per type on the Leave page —
+ * src/lib/leave-types-registry.ts keeps this and the lists above in sync with
+ * the leave_types table.
+ */
+export const CAPPED_LEAVE_TYPES: string[] = ["anniversary", "birthday", "cto"];
+
+/** Retired leave types: kept for labels/history, hidden from new filings. */
+export const INACTIVE_LEAVE_TYPES = new Set<string>();
+
+/** Active leave type keys, in display order. */
+export function activeLeaveTypeKeys(): string[] {
+  return Object.keys(LEAVE_TYPES).filter((k) => !INACTIVE_LEAVE_TYPES.has(k));
+}
+
+/** Label for a leave type key, falling back to a readable form of the key. */
+export function leaveTypeLabel(key: string | null | undefined): string {
+  if (!key) return "";
+  return (
+    LEAVE_TYPE_LABELS[key] ??
+    key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) + " Leave"
+  );
+}
+
 export const MANILA_TIMEZONE = "Asia/Manila";
 
 // Single source of truth for selectable work timezones + their display labels.

@@ -12,6 +12,7 @@ type Outcome = {
   new_plan: string;
   status: "scheduled" | "would_schedule" | "same_plan" | "already_scheduled" | "error";
   message?: string;
+  replaces?: string;
 };
 type Result = {
   dry_run: boolean;
@@ -83,7 +84,7 @@ export function SchedulePlanChanges() {
     const col = (n: string) => header.indexOf(n);
     const [ie, ic, inew] = [col("email"), col("current_plan"), col("new_plan")];
     if (ie < 0 || inew < 0) {
-      setError('The CSV needs "email" and "new_plan" columns (plus optional "current_plan").');
+      setError('The CSV needs "email" and "new_plan" columns.');
       setChanges([]);
       return;
     }
@@ -103,8 +104,8 @@ export function SchedulePlanChanges() {
 
   const downloadSample = () => {
     const csv =
-      "email,current_plan,new_plan\n" +
-      "jane@ortusclub.com,\"Annual, Philippines Y0\",\"Annual, Philippines Y1\"\n";
+      "email,new_plan\n" +
+      "jane@ortusclub.com,\"Annual Leave - Philippines, Y1\"\n";
     const blob = new Blob([csv], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -124,17 +125,18 @@ export function SchedulePlanChanges() {
           Schedule Plan Changes
         </h2>
         <p className="text-sm text-gray-500">
-          Move people to a new plan from a set date (e.g. tenure moves on Jan 1). Their current plan ends
-          the day before, so past years keep their old figures.
+          Move people to a new plan from a set date (e.g. Jan 1). The new plan replaces whatever plan
+          they&apos;re on for the same leave type, which ends the day before, so past years keep their
+          old figures. Plans for other leave types stay as they are.
         </p>
       </div>
       <div className="space-y-4 p-6">
         <div className="rounded-lg bg-gray-50 p-4 text-xs text-gray-600">
           <p className="font-medium">CSV columns:</p>
-          <pre className="mt-1 rounded border bg-white p-2 text-[11px] text-gray-700">email,current_plan,new_plan</pre>
+          <pre className="mt-1 rounded border bg-white p-2 text-[11px] text-gray-700">email,new_plan</pre>
           <p className="mt-2">
-            Plan names must match exactly. Leave <code>current_plan</code> blank to just add a plan from the date.
-            You&apos;ll see a preview before anything changes.
+            Plan names must match exactly. The plan being replaced is found automatically (an optional{" "}
+            <code>current_plan</code> column is still accepted). You&apos;ll see a preview before anything changes.
           </p>
         </div>
 
@@ -192,7 +194,7 @@ export function SchedulePlanChanges() {
                 <thead className="sticky top-0 bg-gray-50 text-gray-500">
                   <tr>
                     <th className="px-3 py-2">Employee</th>
-                    <th className="px-3 py-2">Current plan</th>
+                    <th className="px-3 py-2">Replaces</th>
                     <th className="px-3 py-2">New plan</th>
                     <th className="px-3 py-2">Status</th>
                   </tr>
@@ -204,7 +206,7 @@ export function SchedulePlanChanges() {
                         <p className="font-medium text-gray-900">{o.employee || o.email}</p>
                         {o.employee && <p className="text-gray-500">{o.email}</p>}
                       </td>
-                      <td className="px-3 py-2 text-gray-700">{o.current_plan || "—"}</td>
+                      <td className="px-3 py-2 text-gray-700">{o.replaces || o.current_plan || "— (adds a plan)"}</td>
                       <td className="px-3 py-2 text-gray-700">{o.new_plan}</td>
                       <td className="px-3 py-2">
                         <span className={`rounded-full px-2 py-0.5 font-medium ${STATUS_CLASS[o.status]}`}>

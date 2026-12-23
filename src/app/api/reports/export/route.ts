@@ -5,6 +5,7 @@ import { hasRole } from "@/lib/utils";
 import { getSource, type FilterValues } from "@/lib/reports/sources";
 import { computeLeaveBalances } from "@/lib/reports/leave-balances";
 import { computeNightDifferentialSchedules } from "@/lib/reports/night-differential";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 function csvEscape(v: unknown): string {
   if (v === null || v === undefined) return "";
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
     .filter((c): c is NonNullable<typeof c> => !!c);
 
   const admin = createAdminClient();
+  await syncLeaveTypes(admin);
   let data: unknown[] = [];
 
   if (source.id === "leave_balances") {

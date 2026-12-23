@@ -13,6 +13,7 @@ import { LeaveRequestForm } from "@/components/profile/leave-request-form";
 import { LeavePlansEditor } from "@/components/profile/leave-plans-editor";
 import { LeaveBalanceCard } from "@/components/profile/leave-balance-card";
 import { activeOn } from "@/lib/leave-plan-dates";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 type LeaveLite = Pick<
   LeaveRequest,
@@ -48,6 +49,7 @@ export default async function TeamMemberTimeOffTab({
   const isOwnProfile = currentUser.id === userId;
   const isAdmin = hasRole(currentUser.role, "hr_admin");
   const supabase = createAdminClient();
+  await syncLeaveTypes(supabase);
 
   const { data: user } = await supabase
     .from("users")

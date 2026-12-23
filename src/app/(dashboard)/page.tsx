@@ -37,10 +37,12 @@ import type { GrantType, ProrationMethod } from "@/types/database";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Highlight } from "@/components/brand/highlight";
 import { activeOn } from "@/lib/leave-plan-dates";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export default async function DashboardPage() {
   const user = await getCurrentUser();
   const supabase = await createClient();
+  await syncLeaveTypes(supabase);
   // Service-role client for the company-wide "Who's Out" read only. RLS on
   // leave_requests limits a user-scoped SELECT to their own rows (+ direct
   // reports, + everything for HR/admins), so non-admins would otherwise see

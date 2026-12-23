@@ -5,7 +5,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Save, Pencil, ChevronDown, ChevronRight, Users } from "lucide-react";
-import { LEAVE_TYPES } from "@/lib/constants";
+import { LEAVE_TYPES, activeLeaveTypeKeys, leaveTypeLabel } from "@/lib/constants";
 import type { LeavePlan, LeavePlanAllocation, GrantType, ProrationMethod } from "@/types/database";
 
 interface Props {
@@ -14,7 +14,6 @@ interface Props {
   assignmentCounts: Record<string, number>;
 }
 
-const ALL_LEAVE_TYPE_KEYS = Object.keys(LEAVE_TYPES);
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 export function LeavePlansManager({
@@ -22,6 +21,10 @@ export function LeavePlansManager({
   initialAllocations,
   assignmentCounts,
 }: Props) {
+  // Leave types come from the Leave settings page; retired ones are only
+  // listed where a plan still grants them.
+  const ALL_LEAVE_TYPE_KEYS = Object.keys(LEAVE_TYPES);
+  const ACTIVE_KEYS = activeLeaveTypeKeys();
   const router = useRouter();
   const [plans, setPlans] = useState(initialPlans);
   const [allocations, setAllocations] = useState(initialAllocations);
@@ -298,9 +301,9 @@ export function LeavePlansManager({
                 className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               >
                 <option value="">Select a leave type…</option>
-                {ALL_LEAVE_TYPE_KEYS.map((key) => (
+                {ACTIVE_KEYS.map((key) => (
                   <option key={key} value={key}>
-                    {LEAVE_TYPES[key as keyof typeof LEAVE_TYPES].label}
+                    {leaveTypeLabel(key)}
                   </option>
                 ))}
               </select>
@@ -361,11 +364,11 @@ export function LeavePlansManager({
           // When read-only, hide zero-day allocations to focus the eye on
           // what the plan actually grants — list the rest in a footer.
           const visibleAllocKeys = isEditing
-            ? ALL_LEAVE_TYPE_KEYS
+            ? ALL_LEAVE_TYPE_KEYS.filter((k) => ACTIVE_KEYS.includes(k) || (planAllocs[k] ?? 0) > 0)
             : ALL_LEAVE_TYPE_KEYS.filter((k) => (planAllocs[k] ?? 0) > 0);
           const hiddenAllocKeys = isEditing
             ? []
-            : ALL_LEAVE_TYPE_KEYS.filter((k) => (planAllocs[k] ?? 0) <= 0);
+            : ACTIVE_KEYS.filter((k) => (planAllocs[k] ?? 0) <= 0);
 
           return (
             <div
@@ -550,7 +553,7 @@ export function LeavePlansManager({
                         return (
                           <div key={key} className="rounded-lg bg-gray-50 p-3">
                             <p className="text-xs text-gray-500">
-                              {LEAVE_TYPES[key as keyof typeof LEAVE_TYPES].label}
+                              {leaveTypeLabel(key)}
                             </p>
                             {isEditing ? (
                               <input
@@ -583,7 +586,7 @@ export function LeavePlansManager({
                     <p className="mt-3 text-xs text-gray-400">
                       Not granted by this plan:{" "}
                       {hiddenAllocKeys
-                        .map((k) => LEAVE_TYPES[k as keyof typeof LEAVE_TYPES].label)
+                        .map((k) => leaveTypeLabel(k))
                         .join(", ")}
                     </p>
                   )}

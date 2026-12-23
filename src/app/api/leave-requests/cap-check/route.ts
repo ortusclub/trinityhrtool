@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { checkCappedLeave, CAPPED_LEAVE_TYPES } from "@/lib/leave-cap";
 import { orgLinks, isAboveInChain } from "@/lib/kpi/server";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 const HR = ["hr_support", "hr_admin", "super_admin"];
 
@@ -14,6 +15,7 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const admin = createAdminClient();
+  await syncLeaveTypes(admin);
   const body = await request.json().catch(() => ({}));
   let req: { employee_id: string; leave_type: string; start_date: string; end_date: string | null; leave_duration: string | null; status?: string };
   if (body.id) {

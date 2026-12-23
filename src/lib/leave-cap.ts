@@ -6,7 +6,9 @@ import { LEAVE_TYPE_LABELS } from "@/lib/constants";
 
 // Leave types that can never go below zero. Going over on these means the
 // wrong type was picked (usually it should be Annual), not unpaid leave.
-export const CAPPED_LEAVE_TYPES = ["anniversary", "birthday", "cto"];
+export { CAPPED_LEAVE_TYPES } from "@/lib/constants";
+import { CAPPED_LEAVE_TYPES } from "@/lib/constants";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export type CapCheck =
   | { ok: true }
@@ -26,6 +28,7 @@ export async function checkCappedLeave(
   // already among the held days, so don't count it twice.
   { isPendingItself = false }: { isPendingItself?: boolean } = {}
 ): Promise<CapCheck> {
+  await syncLeaveTypes(admin);
   if (!CAPPED_LEAVE_TYPES.includes(req.leave_type)) return { ok: true };
   const half = req.leave_duration === "half_day";
   const end = half ? req.start_date : req.end_date || req.start_date;

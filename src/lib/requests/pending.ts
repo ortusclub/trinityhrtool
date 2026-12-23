@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -92,6 +93,7 @@ export async function fetchStalePendingRequests(
   cutoffISO: string,
   now: Date
 ): Promise<StalePendingRequest[]> {
+  await syncLeaveTypes(admin);
   const results = await Promise.all(
     SOURCES.map(async (src) => {
       const { data, error } = await admin

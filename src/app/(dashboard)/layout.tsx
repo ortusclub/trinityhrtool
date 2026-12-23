@@ -5,6 +5,8 @@ import { Header } from "@/components/layout/header";
 import { ComingSoonGate } from "@/components/layout/coming-soon-gate";
 import { BrandBackdrop } from "@/components/brand/brand-backdrop";
 import { anyReleased } from "@/lib/payslips-store";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
+import { LeaveTypesHydrator } from "@/components/layout/leave-types-hydrator";
 
 export default async function DashboardLayout({
   children,
@@ -18,6 +20,7 @@ export default async function DashboardLayout({
     { data: comingSoon },
     { data: orderRow },
     releasedPayslips,
+    leaveTypeRows,
   ] = await Promise.all([
       supabase
         .from("system_settings")
@@ -30,6 +33,7 @@ export default async function DashboardLayout({
         .eq("key", "sidebar_order")
         .maybeSingle(),
       anyReleased(supabase),
+      syncLeaveTypes(supabase),
     ]);
 
   const comingSoonRoutes = [
@@ -48,6 +52,7 @@ export default async function DashboardLayout({
 
   return (
     <div className="flex h-full">
+      <LeaveTypesHydrator rows={leaveTypeRows} />
       <Sidebar
         userRole={user.role}
         comingSoonRoutes={comingSoonRoutes}

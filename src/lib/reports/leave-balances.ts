@@ -6,6 +6,7 @@ import { buildLeaveLedger, type CreditRow } from "@/lib/leave-ledger";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
 import type { GrantType, ProrationMethod } from "@/types/database";
 import { activeOn } from "@/lib/leave-plan-dates";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -49,6 +50,7 @@ export async function computeLeaveBalances(
     asOf?: string;
   } = {}
 ): Promise<LeaveBalanceRow[]> {
+  await syncLeaveTypes(admin);
   const realToday = new Date().toISOString().slice(0, 10);
   const today = asOf && asOf < realToday ? asOf : realToday;
   const pastSnapshot = today !== realToday;

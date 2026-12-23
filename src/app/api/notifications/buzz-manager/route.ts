@@ -5,6 +5,7 @@ import { sendEmail } from "@/lib/email/resend";
 import { loadAndRender } from "@/lib/email/render";
 import { getUniversalVars } from "@/lib/email/universal-vars";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 function detailsList(rows: [string, string][]): string {
   return (
@@ -31,6 +32,7 @@ export async function POST(request: Request) {
   }
 
   const admin = createAdminClient();
+  await syncLeaveTypes(admin);
 
   // Get employee details
   const { data: employee } = await admin

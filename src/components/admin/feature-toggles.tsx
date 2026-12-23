@@ -31,7 +31,7 @@ const FEATURES: ReadonlyArray<{
   { route: "/reports", label: "Reports", group: "Admin" },
   { route: "/admin/schedules", label: "All Schedules", group: "Admin" },
   { route: "/admin/holidays", label: "Manage Holidays", group: "Admin" },
-  { route: "/admin/leave-plans", label: "Leave Plans", group: "Admin" },
+  { route: "/admin/leave", label: "Leave Settings", group: "Admin" },
   {
     route: "/admin/settings/anniversary-benefits",
     label: "Anniversary Benefits",

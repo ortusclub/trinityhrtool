@@ -4,7 +4,7 @@ import { useState, useMemo } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Plus, Save, Trash2, Search } from "lucide-react";
-import { LEAVE_TYPES, LEAVE_TYPE_LABELS } from "@/lib/constants";
+import { LEAVE_TYPE_LABELS, activeLeaveTypeKeys } from "@/lib/constants";
 import { displayName } from "@/lib/utils";
 import type { LeaveCredit } from "@/types/database";
 
@@ -23,7 +23,6 @@ interface Props {
   users: UserOption[];
 }
 
-const LEAVE_TYPE_KEYS = Object.keys(LEAVE_TYPES);
 
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10);
@@ -42,6 +41,7 @@ const statusStyles: Record<string, string> = {
 };
 
 export function LeaveCreditsManager({ initialCredits, users }: Props) {
+  const LEAVE_TYPE_KEYS = activeLeaveTypeKeys();
   const router = useRouter();
   const today = todayStr();
 

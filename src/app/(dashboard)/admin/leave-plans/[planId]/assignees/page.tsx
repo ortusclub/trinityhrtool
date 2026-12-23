@@ -33,10 +33,10 @@ export default async function PlanAssigneesPage({
     return (
       <div className="space-y-4">
         <Link
-          href="/admin/leave-plans"
+          href="/admin/leave?tab=plans"
           className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft size={16} /> Back to Leave Plans
+          <ArrowLeft size={16} /> Back to Leave Settings
         </Link>
         <p className="text-red-600">Plan not found.</p>
       </div>
@@ -78,10 +78,10 @@ export default async function PlanAssigneesPage({
     <div className="space-y-6">
       <div>
         <Link
-          href="/admin/leave-plans"
+          href="/admin/leave?tab=plans"
           className="mb-4 inline-flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700"
         >
-          <ArrowLeft size={16} /> Back to Leave Plans
+          <ArrowLeft size={16} /> Back to Leave Settings
         </Link>
         <h1 className="font-display text-[26px] leading-tight text-gray-900">{plan.name}</h1>
         {plan.description && (
@@ -98,7 +98,7 @@ export default async function PlanAssigneesPage({
         <div className="rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-500">
           No employees assigned to this plan yet.{" "}
           <Link
-            href="/admin/leave-plans/bulk-assign"
+            href="/admin/leave?tab=assign"
             className="text-blue-600 hover:underline"
           >
             Bulk assign

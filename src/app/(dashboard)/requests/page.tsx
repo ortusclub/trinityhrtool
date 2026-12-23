@@ -38,6 +38,7 @@ import { LeaveCsvImport } from "@/components/admin/leave-csv-import";
 import { AdjustmentCsvImport } from "@/components/admin/adjustment-csv-import";
 import { UserNameLink } from "@/components/shared/user-name-link";
 import { EmptyState } from "@/components/shared/empty-state";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export default async function RequestsPage({
   searchParams,
@@ -53,6 +54,7 @@ export default async function RequestsPage({
   const hreqAdj = sp.hreq_adj, hreqLeave = sp.hreq_leave, hreqHw = sp.hreq_hw, hreqOt = sp.hreq_ot;
   const user = await getCurrentUser();
   const supabase = await createClient();
+  await syncLeaveTypes(supabase);
   const isReviewer = hasRole(user.role, "manager");
   const isAdmin = hasRole(user.role, "hr_admin");
   // hr_support watches the queue but never decides it: it can open the Team

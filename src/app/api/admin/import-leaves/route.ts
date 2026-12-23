@@ -1,12 +1,10 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { LEAVE_TYPE_LABELS, activeLeaveTypeKeys } from "@/lib/constants";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export const maxDuration = 60;
 
-const VALID_LEAVE_TYPES = new Set([
-  "anniversary", "annual", "birthday", "cto", "trinity",
-  "maternity_paternity", "solo_parent", "bereavement",
-]);
 
 const LEAVE_TYPE_ALIASES: Record<string, string> = {
   "anniversary leave": "anniversary",
@@ -187,7 +185,9 @@ function parseCSV(csvText: string): ParsedRow[] {
     if (email.toUpperCase().startsWith("OPTIONS")) continue;
 
     const rawType = (parts[typeIdx] || "").toLowerCase();
-    const leaveType = LEAVE_TYPE_ALIASES[rawType] ?? rawType;
+    // Built-in aliases, then any leave type's label (e.g. "Sick Leave").
+    const byLabel = Object.entries(LEAVE_TYPE_LABELS).find(([, v]) => v.toLowerCase() === rawType)?.[0];
+    const leaveType = LEAVE_TYPE_ALIASES[rawType] ?? byLabel ?? rawType;
 
     const startDate = parts[startIdx] || "";
     const endDate = parts[endIdx] || startDate;
@@ -253,6 +253,7 @@ function parseCSV(csvText: string): ParsedRow[] {
 
 export async function POST(request: Request) {
   const supabase = await createClient();
+  await syncLeaveTypes(createAdminClient());
   const { data: { user: authUser } } = await supabase.auth.getUser();
 
   if (!authUser) {
@@ -354,9 +355,9 @@ export async function POST(request: Request) {
         continue;
       }
 
-      if (!VALID_LEAVE_TYPES.has(row.leaveType)) {
+      if (!activeLeaveTypeKeys().includes(row.leaveType)) {
         results.errors.push(
-          `Row ${rowNum}: invalid leave type "${row.leaveType}" (use: ${[...VALID_LEAVE_TYPES].join(", ")})`
+          `Row ${rowNum}: invalid leave type "${row.leaveType}" (use: ${activeLeaveTypeKeys().join(", ")})`
         );
         results.skipped++;
         continue;

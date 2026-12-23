@@ -3,6 +3,7 @@ import { buildICal, type CalendarEvent } from "@/lib/calendar/ical";
 import { displayName } from "@/lib/utils";
 import { fetchAllRows } from "@/lib/supabase/paginate";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export const runtime = "nodejs";
 // Google polls iCal feeds infrequently; let edge caches hold for a few mins.
@@ -110,6 +111,7 @@ export async function GET(request: Request) {
     : new Set(VALID_TYPES);
 
   const admin = createAdminClient();
+  await syncLeaveTypes(admin);
 
   // Resolve the requesting user from the token.
   const { data: subscriber } = await admin

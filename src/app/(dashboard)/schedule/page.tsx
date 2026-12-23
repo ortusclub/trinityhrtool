@@ -7,10 +7,12 @@ import type { Schedule } from "@/types/database";
 import { HOLIDAY_COUNTRY_LABELS } from "@/types/database";
 import Link from "next/link";
 import { startOfWeek, addDays, format, isSameDay, parseISO } from "date-fns";
+import { syncLeaveTypes } from "@/lib/leave-types-registry";
 
 export default async function SchedulePage() {
   const user = await getCurrentUser();
   const supabase = await createClient();
+  await syncLeaveTypes(supabase);
 
   const today = new Date().toISOString().split("T")[0];
 

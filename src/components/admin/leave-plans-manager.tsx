@@ -6,7 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
 import { Plus, Trash2, Save, Pencil, ChevronDown, ChevronRight, Users } from "lucide-react";
 import { LEAVE_TYPES } from "@/lib/constants";
-import type { LeavePlan, LeavePlanAllocation, GrantType } from "@/types/database";
+import type { LeavePlan, LeavePlanAllocation, GrantType, ProrationMethod } from "@/types/database";
 
 interface Props {
   initialPlans: LeavePlan[];
@@ -31,6 +31,7 @@ export function LeavePlansManager({
   const [newPlanName, setNewPlanName] = useState("");
   const [newPlanDesc, setNewPlanDesc] = useState("");
   const [newGrantType, setNewGrantType] = useState<GrantType>("custom");
+  const [newProration, setNewProration] = useState<ProrationMethod>("daily");
   const [newRenewalMonth, setNewRenewalMonth] = useState(1);
   const [newRenewalDay, setNewRenewalDay] = useState(1);
   const [newLeaveType, setNewLeaveType] = useState<string>("");
@@ -39,6 +40,7 @@ export function LeavePlansManager({
   const [editName, setEditName] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [editGrantType, setEditGrantType] = useState<GrantType>("custom");
+  const [editProration, setEditProration] = useState<ProrationMethod>("daily");
   const [editRenewalMonth, setEditRenewalMonth] = useState(1);
   const [editRenewalDay, setEditRenewalDay] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -70,6 +72,7 @@ export function LeavePlansManager({
         name: newPlanName.trim(),
         description: newPlanDesc.trim() || null,
         grant_type: newGrantType,
+        proration_method: newProration,
         renewal_month: newRenewalMonth,
         renewal_day: newRenewalDay,
       })
@@ -98,6 +101,7 @@ export function LeavePlansManager({
     setNewPlanName("");
     setNewPlanDesc("");
     setNewGrantType("custom");
+    setNewProration("daily");
     setNewRenewalMonth(1);
     setNewRenewalDay(1);
     setNewLeaveType("");
@@ -118,6 +122,7 @@ export function LeavePlansManager({
     setEditName(plan.name);
     setEditDescription(plan.description ?? "");
     setEditGrantType(plan.grant_type);
+    setEditProration(plan.proration_method ?? "daily");
     setEditRenewalMonth(plan.renewal_month ?? 1);
     setEditRenewalDay(plan.renewal_day ?? 1);
   };
@@ -158,6 +163,7 @@ export function LeavePlansManager({
         name: trimmedName,
         description: editDescription.trim() || null,
         grant_type: editGrantType,
+        proration_method: editProration,
         renewal_month: editRenewalMonth,
         renewal_day: editRenewalDay,
       })
@@ -249,12 +255,11 @@ export function LeavePlansManager({
                 Employees get 0 credits until their 1st work anniversary, then the full allocation each year after.
               </p>
             )}
-            {newGrantType === "hire_date" && (
-              <p className="mt-2 text-xs text-blue-600">
-                Credits are prorated for new hires based on months remaining until the next cycle.
-              </p>
-            )}
           </div>
+
+          {newGrantType !== "anniversary" && (
+            <ProrationPicker value={newProration} onChange={setNewProration} />
+          )}
 
           {newGrantType === "custom" && (
             <div>
@@ -391,6 +396,8 @@ export function LeavePlansManager({
                           : plan.grant_type === "hire_date"
                             ? "Granted on hire date"
                             : `Renews ${MONTHS[(plan.renewal_month ?? 1) - 1]} ${plan.renewal_day ?? 1}`}
+                        {plan.grant_type !== "anniversary" &&
+                          ` · Joiners: ${PRORATION_LABELS[plan.proration_method ?? "daily"]}`}
                       </span>
                     </div>
                     {plan.description && (
@@ -500,12 +507,10 @@ export function LeavePlansManager({
                             Employees get 0 credits until their 1st work anniversary, then the full allocation each year after.
                           </p>
                         )}
-                        {editGrantType === "hire_date" && (
-                          <p className="mt-2 text-xs text-blue-600">
-                            Credits are prorated for new hires based on months remaining until the next cycle.
-                          </p>
-                        )}
                       </div>
+                      {editGrantType !== "anniversary" && (
+                        <ProrationPicker value={editProration} onChange={setEditProration} />
+                      )}
                       {editGrantType === "custom" && (
                         <div>
                           <label className="block text-sm font-medium text-gray-700 mb-1">Renewal Date</label>
@@ -588,6 +593,45 @@ export function LeavePlansManager({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+const PRORATION_LABELS: Record<ProrationMethod, string> = {
+  daily: "prorated by day",
+  monthly: "prorated by month",
+  none: "full amount",
+};
+
+function ProrationPicker({
+  value,
+  onChange,
+}: {
+  value: ProrationMethod;
+  onChange: (v: ProrationMethod) => void;
+}) {
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">New joiners</label>
+      <p className="text-xs text-gray-500 mb-2">
+        How someone who joins partway through the cycle gets their first year&apos;s days
+      </p>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value as ProrationMethod)}
+        className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+      >
+        <option value="daily">Prorate by day (days left in the cycle)</option>
+        <option value="monthly">Prorate by month (1/12 per month left)</option>
+        <option value="none">No proration (full amount)</option>
+      </select>
+      <p className="mt-2 text-xs text-blue-600">
+        {value === "daily" &&
+          "Example: 20 days, joining Jul 1 → 184 of 365 days left → 10 days. Rounded to the nearest half day."}
+        {value === "monthly" &&
+          "Example: 20 days, joining Jul 1 → 6 of 12 months → 10 days. The joining month counts if they start on or before the 15th. Rounded to the nearest half day."}
+        {value === "none" && "Joiners get the full allocation straight away, whatever their start date."}
+      </p>
     </div>
   );
 }

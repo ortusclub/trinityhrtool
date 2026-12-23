@@ -4,7 +4,7 @@ import { getCycleEnd, getRenewalStart, prorateLeave } from "@/lib/leave-proratio
 import { buildHolidaySet } from "@/lib/leave-days";
 import { buildLeaveLedger, type CreditRow } from "@/lib/leave-ledger";
 import { LEAVE_TYPE_LABELS } from "@/lib/constants";
-import type { GrantType } from "@/types/database";
+import type { GrantType, ProrationMethod } from "@/types/database";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
@@ -68,7 +68,7 @@ export async function computeLeaveBalances(
     ),
     admin
       .from("leave_plans")
-      .select("id, name, grant_type, renewal_month, renewal_day"),
+      .select("id, name, grant_type, renewal_month, renewal_day, proration_method"),
     admin
       .from("leave_plan_allocations")
       .select("plan_id, leave_type, days_per_year"),
@@ -184,7 +184,8 @@ export async function computeLeaveBalances(
           renewalStart,
           month,
           day,
-          plan.grant_type as GrantType
+          plan.grant_type as GrantType,
+          plan.proration_method as ProrationMethod | undefined
         );
         const existing = buckets.get(a.leave_type);
         if (existing) {

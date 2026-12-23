@@ -605,6 +605,9 @@ export interface EmployeeLeaveType {
 
 export type GrantType = "custom" | "hire_date" | "anniversary";
 
+/** How a joiner's first-cycle allocation is prorated (custom / hire_date plans). */
+export type ProrationMethod = "daily" | "monthly" | "none";
+
 export interface LeavePlan {
   id: string;
   name: string;
@@ -612,6 +615,7 @@ export interface LeavePlan {
   grant_type: GrantType;
   renewal_month: number;
   renewal_day: number;
+  proration_method: ProrationMethod;
   created_at: string;
 }
 

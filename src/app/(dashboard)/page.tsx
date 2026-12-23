@@ -33,7 +33,7 @@ import {
   ReminderFlagsCard,
   type ReminderFlag,
 } from "@/components/dashboard/reminder-flags-card";
-import type { GrantType } from "@/types/database";
+import type { GrantType, ProrationMethod } from "@/types/database";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Highlight } from "@/components/brand/highlight";
 
@@ -343,7 +343,7 @@ export default async function DashboardPage() {
     const [{ data: assignedPlanDetails }, { data: allAllocations }] = await Promise.all([
       supabase
         .from("leave_plans")
-        .select("id, grant_type, renewal_month, renewal_day")
+        .select("id, grant_type, renewal_month, renewal_day, proration_method")
         .in("id", assignedPlanIds),
       supabase
         .from("leave_plan_allocations")
@@ -369,7 +369,8 @@ export default async function DashboardPage() {
         renewalStart,
         month,
         day,
-        grantType
+        grantType,
+        plan?.proration_method as ProrationMethod | undefined
       );
       planAllocations[a.leave_type] = (planAllocations[a.leave_type] ?? 0) + prorated;
 

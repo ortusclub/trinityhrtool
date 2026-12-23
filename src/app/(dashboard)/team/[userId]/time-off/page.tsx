@@ -5,7 +5,7 @@ import { LEAVE_TYPE_LABELS, UNIVERSAL_LEAVE_TYPES } from "@/lib/constants";
 import { getCycleEnd, getRenewalStart, prorateLeave } from "@/lib/leave-proration";
 import { buildHolidaySet, countLeaveDays } from "@/lib/leave-days";
 import { buildLeaveLedger } from "@/lib/leave-ledger";
-import type { GrantType, LeaveRequest } from "@/types/database";
+import type { GrantType, ProrationMethod, LeaveRequest } from "@/types/database";
 import { format, parseISO } from "date-fns";
 import { Palmtree, Plane, CalendarDays } from "lucide-react";
 import { TimeOffCalendar } from "./calendar";
@@ -70,7 +70,7 @@ export default async function TeamMemberTimeOffTab({
   ] = await Promise.all([
     supabase
       .from("employee_leave_plans")
-      .select("plan_id, plan:leave_plans(id, name, description, grant_type, renewal_month, renewal_day)")
+      .select("plan_id, plan:leave_plans(id, name, description, grant_type, renewal_month, renewal_day, proration_method)")
       .eq("employee_id", userId),
     supabase
       .from("leave_requests")
@@ -111,6 +111,7 @@ export default async function TeamMemberTimeOffTab({
       grant_type: GrantType;
       renewal_month: number;
       renewal_day: number;
+      proration_method?: ProrationMethod;
     } | null;
   };
   const planAssignments = ((assignments ?? []) as unknown as PlanRow[]).filter(
@@ -166,7 +167,8 @@ export default async function TeamMemberTimeOffTab({
         renewalStart,
         month,
         day,
-        plan.grant_type
+        plan.grant_type,
+        plan.proration_method
       );
       const existing = planBuckets.get(a.leave_type);
       if (existing) {

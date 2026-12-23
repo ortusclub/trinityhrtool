@@ -11,7 +11,7 @@ import { prorateLeave, getRenewalStart, getCycleEnd } from "@/lib/leave-proratio
 import { buildHolidaySet, countLeaveDays, countLeaveDaysInCycle } from "@/lib/leave-days";
 import { buildLeaveLedger } from "@/lib/leave-ledger";
 import { checkLeaveOverlap, type OverlapLeave } from "@/lib/leave-overlap";
-import type { GrantType } from "@/types/database";
+import type { GrantType, ProrationMethod } from "@/types/database";
 
 interface BalanceWarning {
   remaining: number;
@@ -178,7 +178,7 @@ export default function LeaveRequestPage() {
                 .in("plan_id", planIds),
               supabase
                 .from("leave_plans")
-                .select("id, grant_type, renewal_month, renewal_day")
+                .select("id, grant_type, renewal_month, renewal_day, proration_method")
                 .in("id", planIds),
             ])
           : Promise.resolve([{ data: [] }, { data: [] }] as const),
@@ -188,7 +188,7 @@ export default function LeaveRequestPage() {
       const allocMap: Record<string, number> = {};
       const cycleStartByType: Record<string, string> = {};
 
-      const [{ data: allocs }, { data: plans }] = planSide as [{ data: Array<{ plan_id: string; leave_type: string; days_per_year: number }> }, { data: Array<{ id: string; grant_type: GrantType; renewal_month: number; renewal_day: number }> }];
+      const [{ data: allocs }, { data: plans }] = planSide as [{ data: Array<{ plan_id: string; leave_type: string; days_per_year: number }> }, { data: Array<{ id: string; grant_type: GrantType; renewal_month: number; renewal_day: number; proration_method?: ProrationMethod }> }];
       for (const a of allocs ?? []) {
         const plan = (plans ?? []).find((p) => p.id === a.plan_id);
         const grantType = (plan?.grant_type ?? "custom") as GrantType;
@@ -199,7 +199,7 @@ export default function LeaveRequestPage() {
           hireDate,
           today
         );
-        const prorated = prorateLeave(a.days_per_year, hireDate, renewalStart, month, day, grantType);
+        const prorated = prorateLeave(a.days_per_year, hireDate, renewalStart, month, day, grantType, plan?.proration_method);
         allocMap[a.leave_type] = (allocMap[a.leave_type] ?? 0) + prorated;
         if (!cycleStartByType[a.leave_type] || renewalStart > cycleStartByType[a.leave_type]) {
           cycleStartByType[a.leave_type] = renewalStart;

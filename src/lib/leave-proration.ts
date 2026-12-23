@@ -1,5 +1,5 @@
 import { differenceInDays, differenceInMonths, parseISO } from "date-fns";
-import type { GrantType } from "@/types/database";
+import type { GrantType, ProrationMethod } from "@/types/database";
 
 /**
  * Computes the most recent renewal start date for a given employee,
@@ -77,7 +77,8 @@ export function prorateLeave(
   renewalStart: string,
   renewalMonth: number,
   renewalDay: number,
-  grantType: GrantType = "custom"
+  grantType: GrantType = "custom",
+  prorationMethod: ProrationMethod | null | undefined = "daily"
 ): number {
   if (!hireDate) return annualDays;
 
@@ -92,11 +93,23 @@ export function prorateLeave(
 
   // "custom" and "hire_date": prorate for first cycle
   if (hireDate <= renewalStart) return annualDays;
+  if (prorationMethod === "none") return annualDays;
 
   const hire = parseISO(hireDate);
   const renewalStartDate = parseISO(renewalStart);
   const nextRenewalYear = renewalStartDate.getFullYear() + 1;
   const nextRenewal = new Date(nextRenewalYear, renewalMonth - 1, renewalDay);
+
+  if (prorationMethod === "monthly") {
+    // Whole months left in the cycle; the joining month counts if they start
+    // on or before the 15th. 1/12 of the allocation per month.
+    let months =
+      (nextRenewal.getFullYear() - hire.getFullYear()) * 12 +
+      (nextRenewal.getMonth() - hire.getMonth());
+    if (hire.getDate() > 15) months -= 1;
+    months = Math.max(0, Math.min(12, months));
+    return Math.round(((months / 12) * annualDays) * 2) / 2;
+  }
 
   const cycleLength = differenceInDays(nextRenewal, renewalStartDate);
   const daysRemaining = differenceInDays(nextRenewal, hire);
